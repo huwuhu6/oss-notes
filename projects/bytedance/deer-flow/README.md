@@ -1,22 +1,27 @@
-# DeerFlow｜工具执行、审批与故障恢复
+# DeerFlow 学习与探索
 
-**先记住一个反例。** 用户批准写入文件，数据库记下 approve，服务进程随即退出。重启后系统说还有审批，新消息发不出去，再点批准也失败。选择拒绝后，会话恢复，模型看见“没有执行”。我们做了两次几乎一样的实验，一次文件为空，另一次文件里已经有了 `ok`。从“批准过”到“执行过”再到“模型知道执行过”，中间有几次独立写入。
+第一次读，跟着同一个场景走。用户让 Agent 查看项目并写入文件。模型一次提出 A、B、C、D 四个调用，三个读目录，C 写文件。读到哪一步有疑问，就从那里进入。
 
-## 按问题阅读
+## 按运行顺序读
 
-| 你现在想弄懂什么 | 只读这一页 |
+| 想弄懂什么 | 入口 |
 |---|---|
-| 用户说的一轮，到底是几次 Run 和模型请求？ | [请求与工具并发](topics/execution.md) |
-| 四张表怎么分工？CP28 是 CP27 加上 writes 吗？ | [快照与任务写入](topics/checkpoint.md) |
-| interrupt 会保存程序现场吗？谁负责显示审批？ | [批准与恢复](topics/approval.md) |
-| 为什么又说有审批、又说没审批？Reject 改了哪些数据？ | [重启决策树](topics/recovery.md) |
-| 为什么工具干完了，模型却说被中断？ | [普通追问丢结果](topics/follow-up.md) |
-| 哪些猜测被实验推翻？ | [排查过程](investigation.md) |
-| 为什么 #9740 没碰审批逻辑？ | [ADR 0001](decisions/0001-preserve-results.md) |
-| 想找术语、源码、实验入口 | [术语](glossary.md) · [源码](topics/sources.md) |
+| 一个 HTTP 请求交给谁，什么时候才算完成 | [三层架构](knowledge/architecture/overview.md) → [一次请求的完整流程](knowledge/architecture/request-lifecycle.md) |
+| 一轮到底多长，模型输出如何变成工具指令 | [执行粒度](knowledge/agent/execution-model.md) → [消息与配对](knowledge/agent/messages.md) → [模型终止](knowledge/agent/model-termination.md) |
+| C 卡住了，排在它后面的 D 会执行吗 | [并行工具](knowledge/agent/tool-execution.md) → [审批机制](knowledge/approval/mechanism.md) → [批准后的恢复](knowledge/approval/lifecycle.md) |
+| 同一份审批为什么会出现在多个地方 | [四张表](knowledge/persistence/data-model.md) → [Checkpoint 与 Writes](knowledge/persistence/checkpoint.md) |
+| 重启后，为什么批准和发消息都失败 | [故障决策树与逐表变化](knowledge/persistence/recovery.md) |
 
-## 继续工作
+## 按疑问读
 
-[新对话交接](HANDOFF.md) · [审批恢复下一步](cases/approval-recovery/NEXT.md) · [P11 复现实验](cases/pending-tool-results/README.md)
+- [模型用完预算却一个字都没写，是否应该重试？](explorations/output-truncation/README.md)
+- [清空本地工具调用，为什么还会引用旧响应？](explorations/response-history/README.md)
+- [用户已批准，重启后还要点拒绝？](explorations/approval-recovery/stranded-approval.md)
+- [文件里明明有 ok，模型为什么说没执行？](explorations/approval-recovery/uncertain-execution.md)
+- [GET 看到成功，追问却四个都失败？](explorations/pending-tool-results/README.md)
 
-基线为 2026-12-24 归档的主 Agent + SQLite 实验。Full、Delta 各有对照，未实测浏览器或多机部署。专题描述这一版本，当前上游进度以 GitHub 为准。
+## 接着研究
+
+[短交接](workspace/HANDOFF.md) · [探索分支](workspace/research-map.md) · [未解问题](workspace/backlog.md) · [术语](glossary.md) · [源码与实验版本](workspace/sources.md) · [实验环境](workspace/environment.md)
+
+本文档描述各次实验固定版本的主 Agent 路径。CP27、CP28 是讲解用编号。不同实验有不同的工具、消息和审批配置。

@@ -10,9 +10,9 @@
 | admit | R1 waiting_for_input，R2 pending | 409 → 200 |
 | consume | R1 success，R2 pending | 409 → 409，随后全拒绝 200，追问 200 |
 
-固定基线为 6472fc7ce1ae18e720fa5574d8a477570821ec69。复测结果在 [recheck-6472fc7.jsonl](recheck-6472fc7.jsonl)。[原始矩阵](matrix.csv) 和 [首次轨迹](results.json) 的版本是 64c63b1，见 [实验说明](README.md)。
+固定基线为 6472fc7ce1ae18e720fa5574d8a477570821ec69。复测结果在 [recheck-6472fc7.jsonl](experiments/recheck-6472fc7.jsonl)。[原始矩阵](experiments/matrix.csv) 和 [首次轨迹](experiments/results.json) 的版本是 64c63b1，见 [实验说明](experiments/README.md)。
 
-在本目录用 Linux 和 Python 3.12 执行：
+在 experiments 子目录用 Linux 和 Python 3.12 执行：
 
 ```bash
 lab=$(mktemp -d)
@@ -25,7 +25,7 @@ python run.py "$lab/upstream" pause admit consume --storage both --jobs 2 > "$la
 python verify.py "$lab/next.jsonl"
 ```
 
-用 python3 verify.py recheck-6472fc7.jsonl 可直接对照存档。脚本比较的是旧故障特征，修复版跑出差异后应检查新行为，不能一律视为失败。运行结束不代表业务成功，需读 trace 中的 action 和 terminal。探针会主动终止自己的子进程，勿接入实际服务或用户目录。
+在该子目录用 `python3 verify.py recheck-6472fc7.jsonl` 可直接对照存档。脚本比较的是旧故障特征，修复版跑出差异后应检查新行为，不能一律视为失败。运行结束不代表业务成功，需读 trace 中的 action 和 terminal。探针会主动终止自己的子进程，勿接入实际服务或用户目录。
 
 ## 调研顺序和验收条件
 

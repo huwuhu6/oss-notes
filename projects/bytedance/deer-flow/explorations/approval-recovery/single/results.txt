@@ -1,0 +1,33 @@
+full-before
+runs 200 [('error', 'orphan_recovered'), ('success', None)]
+thread interrupted True [('system', None), ('human', None), ('ai', None)]
+attempt reject 200 None
+runs 200 [('success', None), ('error', 'orphan_recovered'), ('success', None)]
+thread idle False [('system', None), ('human', None), ('ai', None), ('tool', 'call_hitl_1'), ('ai', None)]
+attempt new 200 None
+runs 200 [('success', None), ('success', None), ('error', 'orphan_recovered'), ('success', None)]
+thread idle False [('system', None), ('human', None), ('ai', None), ('tool', 'call_hitl_1'), ('ai', None), ('human', None), ('ai', None)]
+TOOL [('error', 'The tool was not executed. The user rejected the operation.  Do not retry without new user authorization.')]
+Actual file absent
+full-after
+runs 200 [('error', 'orphan_recovered'), ('success', None)]
+thread interrupted True [('system', None), ('human', None), ('ai', None)]
+attempt reject 200 None
+runs 200 [('success', None), ('error', 'orphan_recovered'), ('success', None)]
+thread idle False [('system', None), ('human', None), ('ai', None), ('tool', 'call_hitl_1'), ('ai', None)]
+attempt new 200 None
+runs 200 [('success', None), ('success', None), ('error', 'orphan_recovered'), ('success', None)]
+thread idle False [('system', None), ('human', None), ('ai', None), ('tool', 'call_hitl_1'), ('ai', None), ('human', None), ('ai', None)]
+TOOL [('error', 'The tool was not executed. The user rejected the operation.  Do not retry without new user authorization.')]
+Actual file content = ok (2 bytes)
+delta-after
+runs 200 [('error', 'orphan_recovered'), ('success', None)]
+thread interrupted True [('system', None), ('human', None), ('ai', None)]
+attempt reject 200 None
+runs 200 [('success', None), ('error', 'orphan_recovered'), ('success', None)]
+thread idle False [('system', None), ('human', None), ('ai', None), ('tool', 'call_hitl_1'), ('ai', None)]
+attempt new 200 None
+runs 200 [('success', None), ('success', None), ('error', 'orphan_recovered'), ('success', None)]
+thread idle False [('system', None), ('human', None), ('ai', None), ('tool', 'call_hitl_1'), ('ai', None), ('human', None), ('ai', None)]
+TOOL [('error', 'The tool was not executed. The user rejected the operation.  Do not retry without new user authorization.')]
+Actual file content = ok (2 bytes)

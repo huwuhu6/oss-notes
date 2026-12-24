@@ -1,16 +1,13 @@
-# oss-notes
-Research notes, experiments and contribution history across open-source projects.
+# 开源项目研究笔记
 
-这里记录遇到的技术问题、曾经相信的解释、推翻它的证据，以及最后为什么选择某个修复。以 GitHub 上的 Issue 和 PR 跟踪交付，以这里的记录保留推理和实验。
+从读源码时卡住的一个问题开始，沿着数据找到答案。每项研究都可以停在一个有证据的结论、一个反例，或者一个待验证的猜想。
 
-| 项目 | 我想学原理 | 我想接着做 | 我想看方案取舍 |
+| 项目 | 理解系统 | 回顾探索 | 接着做 |
 |---|---|---|---|
-| [DeerFlow](projects/bytedance/deer-flow/) | [从一次工具调用开始](projects/bytedance/deer-flow/topics/execution.md) | [审批恢复交接](projects/bytedance/deer-flow/HANDOFF.md) | [为什么只补回已完成的结果](projects/bytedance/deer-flow/decisions/0001-preserve-results.md) |
+| [DeerFlow](projects/bytedance/deer-flow/README.md) | [从一次请求开始](projects/bytedance/deer-flow/knowledge/architecture/overview.md) | [从模型截断到崩溃恢复](projects/bytedance/deer-flow/workspace/research-map.md) | [当前交接](projects/bytedance/deer-flow/workspace/HANDOFF.md) |
 
-## 怎样使用
+新项目放在 `projects/<owner>/<repo>/`。先写一条有内容的阅读路径，等遇到独立主题再拆页。正式代码保留在 Fork，需密钥的实验放在私有实验仓库。
 
-- 新对话可以直接指定项目的 HANDOFF.md，按其中的链接补充上下文。已有明确问题时直接查项目首页的问答索引。
-- 新项目沿用 `projects/<owner>/<repo>/`。先有一份短索引和一个问题页。后续遇到相同概念再提炼专题。
-- [如何选择文档](writing.md) · [问题模板](templates/case.md) · [决策模板](templates/adr.md) · [给协作 Agent 的说明](AGENTS.md)
+[文档选择](writing.md) · [探索模板](templates/case.md) · [决策模板](templates/adr.md) · [协作规则](AGENTS.md)
 
-修复代码由对应 Fork 管理。需要凭据的工作流留在隔离的实验仓库。这里只收录可分享的脱敏记录、脚本及必要证据。
+在仓库根目录运行 `sha256sum -c SHA256SUMS` 校验实验文件。

@@ -10,7 +10,7 @@ matrix.csv 汇总 15 个场景在 Full 和 Delta 下的 30 组观测。As 表示
 
 ## 复现
 
-使用独立的源码目录和空虚拟环境。在本包解压目录执行，最后一个命令为全量实验。
+使用独立的源码目录和空虚拟环境。在本目录的独立副本执行，最后一个命令为全量实验。
 
 ```bash
 git clone https://github.com/bytedance/deer-flow.git upstream

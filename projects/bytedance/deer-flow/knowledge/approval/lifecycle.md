@@ -13,4 +13,18 @@ A/B/D 已完成，C 等待审批。R1 是触发等待的 Run，R2 是提交决�
 
 **有 interrupt 和 resume 就能判断待审批吗？** 只适合作为检查线索。Gateway 会看当前快照任务、已知任务写入、必要时的历史与 Run 记录。历史回退代码在看到较新的 resume 时会停止寻找旧暂停。处理多任务、分支或多个审批时，不能统计整张 writes 表中标记的个数来做判断。旧 interrupt 留在表里本身很正常。
 
-[项目索引](../README.md) · [术语](../glossary.md) · [实验与源码](sources.md)
+[项目索引](../../README.md) · [术语](../../glossary.md) · [源码定位](../../workspace/sources.md)
+
+## 在数据库前停三次
+
+| 停在哪儿 | R1 / R2 | C 的审批表 | C 的任务写入 |
+|---|---|---|---|
+| 等用户 | waiting_for_input / 尚无 | 未见用户决定 | interrupt |
+| 放行工具前 | success / running | approve | 故障样本里仍只有 interrupt |
+| 工具正常交回结果 | success / 执行中或已结束 | approve | 可同时看到 interrupt、resume、messages |
+
+这里的“只有”限定在原中断任务的相关通道，准备计划是另一个任务。正常观测中，审批决定先记录，图任务完成后才看到恢复值和结果。数据库里残留 interrupt 不代表现在还得回答它。仅存在 resume 也不能推出任务有输出。
+
+正常拒绝时也会有匹配 C 的 ToolMessage，状态为 error。这个任务已完成处理，下一次模型请求可以解释用户拒绝了什么。在同一批 B、C 都需审批的对照中，用户分别批准 B、拒绝 C，只有 B 新增执行，先前 A 和 D 没有重跑。该对照使用分进程图实验，具体 Gateway 异常恢复仍需独立验证。
+
+[四张表的键](../persistence/data-model.md) · [若此刻崩溃](../persistence/recovery.md)

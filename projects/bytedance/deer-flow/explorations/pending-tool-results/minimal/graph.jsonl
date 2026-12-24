@@ -1,0 +1,6 @@
+{"partial": false, "method": "fresh", "stored": ["first"], "view": ["first", "A", "B", "C", "D"], "next": [], "output": ["first", "followup"], "ran": []}
+{"partial": false, "method": "resume", "stored": ["first"], "view": ["first", "A", "B", "C", "D"], "next": [], "output": ["first", "A", "B", "C", "D", "followup"], "ran": []}
+{"partial": false, "method": "command", "stored": ["first"], "view": ["first", "A", "B", "C", "D"], "next": [], "output": ["first", "followup", "A", "B", "C", "D"], "ran": []}
+{"partial": true, "method": "fresh", "stored": ["first"], "view": ["first", "A", "B", "D"], "next": ["task"], "output": ["first", "followup"], "ran": []}
+{"partial": true, "method": "resume", "stored": ["first"], "view": ["first", "A", "B", "D"], "next": ["task"], "output": ["first", "A", "B", "C", "D", "followup"], "ran": ["C"]}
+{"partial": true, "method": "command", "stored": ["first"], "view": ["first", "A", "B", "D"], "next": ["task"], "output": ["first", "followup", "A", "B", "C", "D"], "ran": ["C"]}

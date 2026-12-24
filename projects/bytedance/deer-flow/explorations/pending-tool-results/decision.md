@@ -18,6 +18,10 @@
 
 选第三项。只在当前会话头的普通用户输入上处理，按原顺序将结果放到追问前。跳过历史重放、编辑重跑及审批恢复。保留真实的失败结果，遇到无法可靠配对的批次不猜测。无需新增数据库读取。
 
-没有解决审批等待丢失、外部副作用不确定或已损坏的历史。若框架改变新输入合并语义、出现结果重复，或工具输出不再位于末尾，应先重跑 [对照实验](../cases/pending-tool-results/README.md)，再决定是否移除或替换这段逻辑。
+没有解决审批等待丢失、外部副作用不确定或已损坏的历史。若框架改变新输入合并语义、出现结果重复，或工具输出不再位于末尾，应先重跑 [对照实验](experiments/README.md)，再决定是否移除或替换这段逻辑。
 
-[排查过程](../investigation.md) · [补丁](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)
+[排查过程](README.md) · [补丁](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)
+
+## 为什么不直接调用框架的续接接口
+
+[六次独立运行](minimal/graph.jsonl)里，部分完成时 invoke(None) 和 Command(update) 都会实际启动 C。后者还先追加了追问，再合入工具输出。我们把“新问题不触发旧工具”和“先有结果再有追问”列为独立验收条件。需要保留的是真实结果，包括已返回的失败消息。
