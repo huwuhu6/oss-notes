@@ -37,35 +37,43 @@
 
 ## 2. Checkpoint 和 Pending Writes 分别保存什么
 
-### Checkpoint 不只是聊天记录
+### CP27 里面有什么？
 
-Checkpoint 保存的是图执行状态，不只是 messages。原始实验中观察到了 messages、thread_data、uploaded_files、durable_context_snapshot、background_tasks 等业务状态，以及内部调度信息。
+假设模型刚刚返回 A、B、C、D 四个工具调用，此时保存 CP27。下面用真实字段名展示一份简化的 Checkpoint JSON，消息内容、ID 和版本号均为教学示例，并非实验数据库原始记录。
 
-从理解恢复机制的角度，可以把一份 Checkpoint 及其存储元数据拆成以下几类信息：
+```json
+{
+  "v": 4,
+  "id": "CP27",
+  "ts": "2026-12-24T10:00:00Z",
+  "channel_values": {
+    "messages": [
+      {"type": "system", "content": "你是一个助手"},
+      {"type": "human", "content": "检查目录并修改配置文件"},
+      {"type": "ai", "tool_calls": ["A", "B", "C", "D"]}
+    ],
+    "uploaded_files": [],
+    "thread_data": {},
+    "background_tasks": []
+  },
+  "channel_versions": {
+    "messages": 5
+  },
+  "versions_seen": {}
+}
+```
 
-| 信息 | 用途 |
-|---|---|
-| Channel 的状态值 | 还原消息历史和其他业务状态 |
-| Channel 版本与节点已见版本 | 帮助判断哪些更新已经被处理、哪些节点需要调度 |
-| 待执行任务相关信息 | 还原下一阶段的工作 |
-| Checkpoint ID、父 Checkpoint ID | 定位存档及其历史关系 |
-| 执行步骤等元数据 | 描述该存档的执行位置 |
+这里省略了实际调度 Channel、任务信息及其版本记录，因此这份 JSON 不能直接用于恢复执行。CP27 也是我们给实验存档起的简称，不是真实 checkpoint_id。
 
-这是一份逻辑结构说明，不是 SQLite 的完整列定义。部分信息属于 Checkpoint 内容，部分由 Checkpointer 作为关联元数据保存。
+- `v` 是 Checkpoint 格式版本，`id` 是存档 ID，`ts` 是生成时间。
+- `channel_values` 保存各 Channel 的内容，例如三条消息、上传文件等，也可以包含内部调度信号。
+- `channel_versions` 记录 Channel 的更新版本；`versions_seen` 记录各节点已经见过的版本。它们主要服务于 LangGraph 自身的调度，而不是业务数据。
 
-我们把工具执行前的 Checkpoint 称为 CP27。这个编号来自原始实验中的讲解标记，不是数据库实际使用的 checkpoint_id。
+为什么需要后两个字段？简单举个独立于 CP27 的例子：定义 `add_edge("A", "B")` 后，编译器为 A 配置向 `branch:to:B` 写入信号的逻辑，并为 B 配置对应的触发条件。假设该 Channel 当前版本为 3，而 B 上次见到的是 2，调度器就能识别出新的触发信号。即使两次写入的值都是 None，也能区分两次更新。实际调度还会检查 Channel 是否可用等条件。这里不展开编译器和调度器的完整实现。
 
-此时 messages 中有三条消息：
+Checkpointer 还会保存 thread_id、父 Checkpoint ID 和 step 等关联信息，用于定位会话、历史存档及执行步骤；这些不一定都在上面的 JSON 内。
 
-| 顺序 | 类型 | 内容 |
-|---|---|---|
-| 1 | SystemMessage | 系统提示 |
-| 2 | HumanMessage | 检查目录并修改配置文件 |
-| 3 | AIMessage | tool_calls = [A, B, C, D] |
-
-CP27 记录的是即将进入工具阶段的状态。四个工具调用已经存在，但还没有任何工具结果合并进这份快照。
-
-### 为什么已经持久化的 Writes 仍然叫 Pending？
+### CP27 到 CP28 之间的 Writes
 
 当 A、B、D 完成、C 等待审批时，原始实验观察到了以下记录。这里沿用 CP27、A/B/C/D 等简化标识，省略真实 UUID、序列化内容及其他字段。
 
@@ -80,29 +88,17 @@ CP27 记录的是即将进入工具阶段的状态。四个工具调用已经存
 | CP27 | 工具 Task C | __interrupt__ | C 的审批请求 |
 | CP27 | 工具 Task D | messages | ToolMessage D |
 
-这里有两类值得区分的任务：外层工具任务，以及审批中间件通过 LangGraph @task 包装的审批准备工作。后者的返回值也可以被保存，以便恢复时复用审批计划。具体审批逻辑留到下一篇。
+表中的 `channel` 不一定是业务 State 的字段：
 
-回到 Writes。上一节讲过 Task ID 与 Channel 的关系：Task ID 标识哪次执行产生了更新，Channel 标识更新的目标。这里正好能看到它们在持久化中的用途。
+- `__return__`：审批准备子任务的返回值，例如 C 的审批计划是 ask。恢复时可以复用该计划。
+- `__interrupt__`：C 暂停时产生的审批请求信息。
+- `messages`：工具执行完成后产生的 ToolMessage。
 
-```mermaid
-flowchart TD
-    CP[CP27: 工具执行前状态] --> A[Task A]
-    CP --> B[Task B]
-    CP --> C[Task C]
-    CP --> D[Task D]
-    A --> WA[保存 ToolMessage A]
-    B --> WB[保存 ToolMessage B]
-    C --> WC[保存 interrupt]
-    D --> WD[保存 ToolMessage D]
-    WA --> W[(CP27 对应的 Writes)]
-    WB --> W
-    WC --> W
-    WD --> W
-```
+审批准备子任务和外层工具 Task 有各自的任务标识。审批流程下一篇再展开。
 
-**Pending 指尚未完成当前步骤的状态汇总，不是指数据尚未写入数据库。** 一条 Pending Write 完全可以已经持久化。
+这些记录都关联 CP27。在 CP28 生成之前，它们就是 Pending Writes。CP28 生成后，旧记录仍可保留在 writes 表中，但从 CP28 继续执行时，它们不再是当前的 Pending Writes。
 
-也就是说，此时 CP27 原始快照仍然只有三条消息，但数据库已经保存了另外三个工具的结果。系统不必通过重新执行 A、B、D 来重新获取这些结果。
+此时 CP27 仍然只有三条消息，A、B、D 的结果却已经保存到数据库。恢复执行时不必重新运行这三个工具来获取结果。
 
 ## 3. CP28 是怎样生成的
 
@@ -237,50 +233,35 @@ flowchart LR
 
 ## 5. Full 与 Delta 的区别
 
-前面用 CP27 和 CP28 的完整消息列表讲解，是为了理解逻辑状态。但逻辑上的完整状态不代表每份存档在物理存储中都必须重复保存所有内容。
+假设 CP27 有三条消息，CP28 增加四条工具消息，CP29 增加模型最终回答。
 
-Full 与 Delta 是原始实验使用的两种 Checkpoint 存储模式。这里先解释它们的基本区别，不把教学示例当成 DeerFlow 的实际序列化格式。
+Full 模式每次保存完整的 messages；Delta 模式可以复用已有 Writes，只在部分 Checkpoint 中保存该 Channel 的完整快照。
 
-假设一个消息 Channel 连续经历三次更新：
+| Checkpoint | Full 保存的 messages | Delta 保存的 messages（示意） | 该 CP 关联的 messages Writes |
+|---|---|---|---|
+| CP27 | S、H、AI（3 条） | 全量：3 条 | A、B、C、D |
+| CP28 | S、H、AI、A、B、C、D（7 条） | 不重复保存完整列表 | 最终回答 E |
+| CP29 | 上述 7 条 + E（8 条） | 不重复保存完整列表 | 新消息 F |
+| CP30 | 上述 8 条 + F（9 条） | 全量：9 条 | — |
 
-| 逻辑存档 | 完整消息状态 |
-|---|---|
-| CP27 | System、Human、AI |
-| CP28 | System、Human、AI、Tool A/B/C/D |
-| CP29（教学示例） | System、Human、AI、Tool A/B/C/D、AI final |
+S、H、AI 分别代表 SystemMessage、HumanMessage、AIMessage。这里假设每三次有写入的步骤保存一次全量快照，仅用于展示原理。
 
-如果每次都保存完整状态，那么前面已经存在的消息会被反复存储。如果采用增量方式，就可以在适当的基准快照基础上保存变化，读取时再还原完整状态。
+恢复 CP29 时，从 CP27 的全量 messages 开始，依次应用 CP27 的四条工具结果和 CP28 的最终回答，就能重建八条消息。CP29 自己关联的新消息 F 不属于 CP29 已完成的快照。
 
 ```mermaid
-flowchart TD
-    subgraph Full[完整快照思路]
-        F1[CP27: S H AI]
-        F2[CP28: S H AI + ABCD]
-        F3[CP29: S H AI + ABCD + Final]
-        F1 --> F2 --> F3
-    end
-    subgraph Delta[增量存储思路]
-        D1[基准状态: S H AI]
-        D2[变化: ABCD]
-        D3[变化: Final]
-        D1 --> D2 --> D3
-    end
+flowchart LR
+    A[CP27 全量: 3 条] --> B[应用 CP27 Writes: ABCD]
+    B --> C[应用 CP28 Writes: E]
+    C --> D[重建 CP29: 8 条]
 ```
 
-Delta 的价值在于减少不断增长的状态被重复存储的开销，代价是读取时可能需要重建状态。具体哪些 Channel 使用增量、基准快照如何选择以及记录如何编码，取决于实现；原始讨论没有提供足够细节来还原完整物理格式。
+这就是 writes 表的另一个用途：除了保存当前步骤的任务进度，还能作为 DeltaChannel 重建历史状态的增量来源。不需要为相同的业务更新再维护一套独立增量日志。这里说的是 DeltaChannel 对相应 Channel 写入的复用，并不是把审批、中断等所有记录都追加到 messages。
 
-尤其要区分两种看起来都像“增量”的东西：
+根据本次讨论对 LangGraph 当前主分支的源码核查，DeltaChannel 的默认快照间隔为 100 个有写入的 Super-step，另有 5000 个 Super-step 的兜底间隔。快照是以 Channel 为单位保存的，不是整个 Checkpoint 一起切换模式。参见 [DeltaChannel 源码](https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/channels/delta.py)。这些阈值尚未针对历史实验使用的 LangGraph 1.2.14 重新核实，不能直接视为该版本的配置。
 
-| 概念 | 解决的问题 |
-|---|---|
-| Delta Checkpoint | 已有执行存档中的状态怎样更高效地保存与还原 |
-| Pending Writes | 当前执行步骤还没完成时，怎样记住各个任务已经产生的更新 |
+即使使用 Full 模式，也需要 Pending Writes：CP28 尚未生成时，已经完成的工具结果仍然需要单独保存。
 
-即使使用 Full 模式，也需要 Pending Writes。即使使用 Delta 模式，也不能把尚未完成的任务阶段直接视为已经提交的下一份 Checkpoint。
-
-原始研究对 Full 和 Delta 都进行了故障注入。在四个工具结果已经持久化、下一份 Checkpoint 尚未保存的场景下，两种模式均能在重启后的会话查询中读取结果，也均出现了后续普通新输入未继承这些结果的问题。
-
-因此，至少在该实验中，问题并非 Delta 特有的存储缺陷。完整实验矩阵和修复过程留给案例复盘。
+原始研究对 Full 和 Delta 都进行了故障注入。四个工具结果已经持久化、CP28 尚未保存时，两种模式均能在重启后的查询中读取结果，也均出现普通新输入未继承这些结果的问题。因此该实验中的问题并非 Delta 特有的存储缺陷，完整实验留给案例复盘。
 
 ## 6. 恢复执行和接收新输入不是一回事
 
