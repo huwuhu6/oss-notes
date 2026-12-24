@@ -39,6 +39,104 @@ flowchart TD
 
 这是一张简化的逻辑图，不是 DeerFlow 编译后完整的节点列表。真实图中还有模型调用前后的多个中间件节点。
 
+### 从手写 Agent Loop 到 create_agent
+
+如果不使用框架，我们需要自己编写工具的 JSON Schema、调用模型 API、解析工具参数、执行工具并维护消息历史。LangChain 首先帮我们封装这些组件。例如：
+
+```python
+from langchain_core.tools import tool
+from langchain_openai import ChatOpenAI
+from langchain_core.messages import HumanMessage, ToolMessage
+
+@tool
+def ls(directory: str) -> str:
+    """列出指定目录的内容。"""
+    return "a.py, config.json"  # 教学用模拟结果
+
+model = ChatOpenAI(model="gpt-4o-mini")
+bound_model = model.bind_tools([ls])
+```
+
+这里的 @tool 是 Python 装饰器。LangChain 可以根据函数名、类型注解和文档字符串生成工具定义，而不必手写完整的 Tool Schema。但封装了组件，不代表已经有人负责执行流程。我们仍然可以自己写循环：
+
+```python
+messages = [HumanMessage(content="检查项目目录")]
+
+while True:
+    response = bound_model.invoke(messages)
+    messages.append(response)
+    if not response.tool_calls:
+        break
+    for call in response.tool_calls:
+        result = ls.invoke(call["args"])
+        messages.append(ToolMessage(
+            content=result, tool_call_id=call["id"]
+        ))
+```
+
+什么时候调用模型、什么时候执行工具、什么时候结束、怎么更新 messages，都是这个循环负责的。
+
+如果引入 LangGraph，就可以把循环拆成节点和路由：
+
+```python
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.graph.message import add_messages
+from langchain_core.messages import AnyMessage
+
+class State(TypedDict):
+    messages: Annotated[list[AnyMessage], add_messages]
+
+def model_node(state):
+    return {"messages": [bound_model.invoke(state["messages"])]}
+
+def tool_node(state):
+    results = []
+    for call in state["messages"][-1].tool_calls:
+        results.append(ToolMessage(
+            content=ls.invoke(call["args"]),
+            tool_call_id=call["id"]
+        ))
+    return {"messages": results}
+
+def route(state):
+    return "tools" if state["messages"][-1].tool_calls else END
+
+graph = StateGraph(State)
+graph.add_node("model", model_node)
+graph.add_node("tools", tool_node)
+graph.add_edge(START, "model")
+graph.add_conditional_edges("model", route)
+graph.add_edge("tools", "model")
+
+app = graph.compile()
+app.invoke({"messages": [HumanMessage(content="检查项目目录")]})
+```
+
+```mermaid
+flowchart TD
+    S[START] --> M[model_node]
+    M --> Q{有工具调用吗}
+    Q -->|有| T[tool_node]
+    T --> M
+    Q -->|无| E[END]
+```
+
+现在我们只定义节点做什么、节点之间怎么走、状态如何合并，实际执行由 LangGraph 负责。节点内部仍然可以使用 LangChain 的组件。这段教学代码为了简洁串行执行工具，尚未配置持久化或审批。
+
+但 LangChain 还提供了更上层的封装：
+
+```python
+from langchain.agents import create_agent
+
+agent = create_agent(model=model, tools=[ls])
+agent.invoke({"messages": [HumanMessage(content="检查项目目录")]})
+```
+
+create_agent 内部使用 LangGraph 构建执行图，连手动定义模型节点、工具节点和路由的工作也被封装起来了。DeerFlow 在此基础上提供自己的工具、中间件和 Checkpointer。
+
+因此两者不是互不相干的框架：LangChain 既封装模型、工具等组件，也提供建立在 LangGraph 之上的 Agent 构建接口；LangGraph 则提供通用的图执行、状态管理和恢复基础设施。即使没有大模型，LangGraph 也可以用于普通业务工作流。
+
 ## 2. State、Node 与 Task
 
 先区分图的三个组成概念。State 是图执行过程中维护的数据；Node 是图中定义的一段处理逻辑；Task 是一次具体被调度的节点执行实例。
@@ -75,7 +173,26 @@ AIMessage: tool_calls=[A, B, C, D]
 | Task C | 使用 C 的参数执行 tools 节点 |
 | Task D | 使用 D 的参数执行 tools 节点 |
 
-这也是为什么节点数量与实际执行次数不能混为一谈。一个节点可以在同一轮图调度中产生多个任务，也可以在后续模型轮次中再次执行。
+可以用我们讨论时提出的函数类比来理解：**Node 类似函数定义，Task 类似一次具体的函数调用实例。**
+
+```python
+# 简化示意：同一个节点逻辑
+def tools(tool_call):
+    result = execute_tool(tool_call["name"], tool_call["args"])
+    return {"messages": [result]}
+
+# 四个独立的执行实例（不是实际调度代码）
+# Task A: tools(call_A)
+# Task B: tools(call_B)
+# Task C: tools(call_C)
+# Task D: tools(call_D)
+```
+
+它们共享节点逻辑，但有独立的输入、Task ID 和任务结果。仅凭节点名称 tools，无法判断 A 已完成还是 C 正在等待审批。
+
+工具的分发由上游路由完成，Tool Node 负责处理传入的调用。一个工具调用对应一个 Task 是本次 DeerFlow 调度方式的特点，并非 LangGraph 的强制规定；上一节的串行教学代码就是一次节点执行处理多个工具的例子。恢复时也可能重新进入节点函数，但逻辑上仍在继续原来的任务。
+
+这也是为什么节点数量与实际执行次数不能混为一谈。
 
 ## 3. 四个工具如何进入同一个 Super-step
 
@@ -134,41 +251,69 @@ flowchart TD
 
 A、B、C、D 可以属于同一个 Super-step。这个概念与[模型请求和 Run](../agent/execution-model.md)不同：一次模型请求前后可以经过多个图步骤，而一个 Run 可以包含多次模型请求和许多图步骤。
 
-原始实验从数据库中读取了以下部分记录，CP 序号为讲解方便重新标注：
+原始实验中有四个特别适合观察的时间点。CP 序号为讲解方便重新标注；其余中间件步骤省略。
 
-| Checkpoint | 接下来准备执行的节点 | 消息数量 |
-|---|---|---:|
-| CP2 | KnowledgeScopeMiddleware | 1 |
-| CP3 | ThreadDataMiddleware | 1 |
-| CP5 | SandboxMiddleware | 1 |
-| CP7 | LoopDetectionMiddleware | 2 |
-| CP10 | ToolApprovalMiddleware.before_model | 2 |
-| CP13 | model | 2 |
-| CP14 | ClarificationMiddleware.after_model | 3 |
-| CP16 | ModelLengthFinishReasonMiddleware | 3 |
-| CP24 | ToolApprovalMiddleware.after_model | 3 |
-| CP27 | 四个工具任务 | 3 |
-| CP28 | 下一次模型请求前的中间件 | 7 |
+| Checkpoint | 接下来要做什么 | 原始快照中的 messages（简化） | 数量 |
+|---|---|---|---:|
+| CP13 | 调用模型 | System、Human | 2 |
+| CP14 | 处理模型输出 | System、Human、AI | 3 |
+| CP27 | 执行四个工具任务 | System、Human、AI | 3 |
+| CP28 | 准备下一次模型请求 | System、Human、AI、Tool A/B/C/D | 7 |
 
-可以看到，模型返回之后并没有立刻执行工具。多个中间件先后检查模型响应，直到 CP27 才进入四工具任务阶段。CP28 的消息数量增加了四条，正好对应四个工具处理结果。
+这里的数量是 State 中 messages 列表的元素数量，不是模型请求次数。模型返回四个工具调用时，它们仍然属于同一条 AIMessage，因此只增加一条消息。四个工具分别返回处理结果时，才增加四条 ToolMessage。
+
+表中记录的是接下来准备执行的工作，而不是已经完成的工作。例如 CP13 尚未执行模型节点，CP14 才包含模型响应。CP14 到 CP27 之间还有多个中间件步骤，因此不能将这四行理解为四个连续的 Super-step。系统消息的具体注入节点未在此处确认，也不影响本节主线。
 
 ## 4. Channel 与 Reducer：并行结果如何汇总
 
-原始讨论已经观察到了四个工具向 messages 写入结果，但没有单独展开 Channel 和 Reducer 的定义。这里补充理解该实验所必需的 LangGraph 通用机制，不将下面的教学代码当作 DeerFlow 源码。
+前面我们已经知道 LangGraph 要维护一份图级 State。它不是单个运行状态值，而是类似字典的结构，包含多个字段。例如：
 
-如果四个任务都读取同一份消息历史，各自追加自己的结果，然后分别把整份历史覆盖回去，会发生什么？
-
-```text
-原始历史 H = [Human, AI[A,B,C,D]]
-
-A 返回 H + [ToolA]
-B 返回 H + [ToolB]
-D 返回 H + [ToolD]
+```python
+state = {
+    "messages": [...],
+    "thread_data": {...},
+    "uploaded_files": [...],
+    "background_tasks": [...]
+}
 ```
 
-如果简单采用最后一次写入覆盖前面的写入，就可能只留下 D 的结果。这不是我们希望看到的行为。
+多个节点都可能修改其中某个字段，一个节点也可能同时修改多个字段。而且每个字段需要的更新规则可能不同。这正是我们在讨论中提出的两个问题：
 
-LangGraph 通过 Channel 管理状态值及其更新规则。Reducer 则用于定义同一个状态字段收到多个更新时如何合并。对于消息历史，常见的方式是使用 add_messages：
+1. 怎么标识修改是从谁过来的？
+2. 怎么把不同来源的修改正确应用到 State 上？
+
+第一个问题依靠具体的 Task 身份来区分；第二个问题涉及 Channel 和 Reducer。
+
+Channel 是 LangGraph 管理状态值及其更新的底层组件。通常 State 中的业务字段有相应的 Channel，但图引擎也有内部调度 Channel。Reducer 则是用于合并状态更新的函数，并非所有 Channel 都需要自定义 Reducer。
+
+假设不同任务提交了如下更新（教学示例，不是实验数据库记录）：
+
+| 来源任务 | 目标 Channel | 提交的更新 |
+|---|---|---|
+| 会话初始化任务 | thread_data | 会话信息 |
+| 文件处理任务 | uploaded_files | 文件信息 |
+| 模型任务 | messages | AIMessage |
+| 工具 Task A | messages | ToolMessage A |
+| 工具 Task B | messages | ToolMessage B |
+| 后台任务管理任务 | background_tasks | 后台任务信息 |
+
+这里的来源任务就是上一节所说的节点执行实例。Task 与 Channel 是多对多的关系，一个 Task 可以向多个 Channel 写入，同一个 Channel 也可以收到多个 Task 的更新。表中任务不一定属于同一个 Super-step。
+
+```mermaid
+flowchart LR
+    T[会话初始化 Task] --> TD[thread_data Channel]
+    F[文件处理 Task] --> UF[uploaded_files Channel]
+    M[模型 Task] --> MS[messages Channel]
+    A[工具 Task A] --> MS
+    B[工具 Task B] --> MS
+    TD --> S[State]
+    UF --> S
+    MS --> S
+```
+
+为什么还需要 Reducer？假设 A、B、D 都读取同一份历史 H，然后各自返回 H 加上自己的工具结果。如果直接覆盖，最后可能只剩一个工具结果。LangGraph 的默认单值 Channel 也不会默默接受同一个 Super-step 中多个并发写入，而是可能报错。
+
+因此消息字段可以采用专门的合并规则：
 
 ```python
 from typing import Annotated, TypedDict
@@ -177,20 +322,26 @@ from langchain_core.messages import AnyMessage
 
 class ExampleState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
+    count: int
 ```
 
-这是最小教学示例，不是完整的 DeerFlow State 定义。add_messages 通常会追加具有新消息 ID 的消息，并按消息 ID 更新已有消息。这里的消息 ID 与模型生成的 tool_call_id 不同，具体区别见[消息历史](../agent/messages.md)。
+这是教学用 State，不是 DeerFlow 的完整定义。messages 使用 add_messages 合并更新：新消息 ID 对应追加，已有消息 ID 对应更新。消息 ID 与 tool_call_id 的区别见[消息历史](../agent/messages.md)。count 则采用默认单值更新规则，不允许同一步内多个任务任意并发写入。
 
-于是工具任务不需要各自返回完整历史，只需要提供自己的更新：
+于是各个工具只需要返回自己的更新，而不是修改一份共享历史：
 
-| 任务 | 对 messages 的更新（示意） |
-|---|---|
-| A | [ToolMessage A] |
-| B | [ToolMessage B] |
-| C | [ToolMessage C] |
-| D | [ToolMessage D] |
+```text
+旧 messages = [System, Human, AI[A,B,C,D]]
 
-图引擎在汇总时依据相应规则将这些更新合并到已有状态中。并不是每个字段都必须使用消息追加规则；不同 Channel 可以有不同的更新语义。普通单值字段也不能默认接受同一 Super-step 中任意多个并发写入。
+Task A -> {"messages": [ToolA]}
+Task B -> {"messages": [ToolB]}
+Task C -> {"messages": [ToolC]}
+Task D -> {"messages": [ToolD]}
+
+汇总后 messages =
+[System, Human, AI[A,B,C,D], ToolA, ToolB, ToolC, ToolD]
+```
+
+其他未收到更新的业务字段保持不变。正常完成的 Super-step 中，LangGraph 在步骤边界应用这些更新；尚未完成的任务阶段也可以保存中间写入，供恢复和状态读取使用。
 
 更重要的是，任务完成顺序和状态汇总顺序是两个问题。原始实验观察到 D 比 A 更早完成，但最终历史可以按照 A、B、C、D 展示工具结果。不能仅根据最终消息排列推断工具实际执行顺序，也不能把这个实验观察推广成所有图的固定排序保证。
 
@@ -215,7 +366,7 @@ class ExampleState(TypedDict):
 - 图的执行进度：当前工具阶段仍等待 C。
 - 状态读取：可以结合 CP27 和已保存的中间写入呈现 A、B、D 的消息。
 
-所以，看到会话接口已经显示三个工具结果，并不意味着图已经推进到下一次模型请求。
+具体到消息数量，CP27 原始快照仍有 3 条消息，结合 A、B、D 的 Pending Writes 还原后可以看到 6 条，C 得到处理后 CP28 才有 7 条。所以，看到会话接口已经显示三个工具结果，并不意味着图已经推进到下一次模型请求。
 
 C 调用 interrupt 后也不是一直占用一个 Python 线程等待用户。LangGraph 可以保存暂停现场，把控制权交还外层。用户批准后，DeerFlow 创建新的 Run，继续同一个 Thread 中尚未完成的图任务。正常恢复实验中，已经保存结果的 A、B、D 不需要重新执行。
 
