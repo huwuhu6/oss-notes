@@ -1,0 +1,14 @@
+.env
+.env.*
+*.pem
+*.key
+*.db*
+*.sqlite*
+*.log
+*.zip
+*.tar.gz
+.deer-flow/
+.venv/
+__pycache__/
+raw/
+scratch/

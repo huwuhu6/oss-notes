@@ -1,0 +1,54 @@
+# DeerFlow 工具执行与进程崩溃实验
+
+实验版本为 bytedance/deer-flow 的 64c63b17dd4e060f3cb8dbc69d5476f9439329d1。Linux、Python 3.12、LangGraph 1.2.14、LangChain 1.3.14。使用仓库自带的 Gateway TestClient 和模拟模型，真实运行 SQLite、LangGraph、工具、审批和 HTTP 路由。未测试浏览器、PostgreSQL 或真实模型推理。不需要密钥。
+
+## 如何阅读
+
+matrix.csv 汇总 15 个场景在 Full 和 Delta 下的 30 组观测。As 表示 A 返回 success，Ce 表示 C 返回 error。results.json 包含按时间排列的接口、数据库摘要，以及模型入口截取的工具状态与错误消息。每组保留一次有效结果。初期修改工具函数导致校验拒绝的试跑已排除。后续改在 LocalSandbox.write_file 注入退出，保持被审批工具函数本身不变。
+
+四工具场景中 A/B/D 读目录，C 追加写入两个字节 ok。starts 统计 A/B/D 工具入口和 C 的底层文件写入函数入口，进入函数不等于写完。bytes 为实际文件长度。head=pause 表示仍位于原工具步骤，single 中也用此标签，但没有审批。writes 仅列出 C 任务的相关通道，single 只取当前步骤的消息写入。HTTP 200 仅表示受理，terminal 才是本次运行结束状态。action 记录已返回的 HTTP 响应，进程在响应之前退出时没有对应行。测试在重启后若发现待审批，按新消息、批准、若批准失败则拒绝、再发新消息的顺序操作。若没有待审批则直接发新消息。恢复阶段的模型只读，不再生成工具。
+
+## 复现
+
+使用独立的源码目录和空虚拟环境。在本包解压目录执行，最后一个命令为全量实验。
+
+```bash
+git clone https://github.com/bytedance/deer-flow.git upstream
+git -C upstream checkout --detach 64c63b17dd4e060f3cb8dbc69d5476f9439329d1
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run.py upstream single natural advance --storage both > focused.jsonl
+python run.py upstream --storage both > all.jsonl
+```
+
+run.py 使用临时目录，子进程通过 os._exit(77) 模拟突然退出，独立进程打开同一数据库并重新请求。输出为每个场景一行 JSON，退出码 0 表示实验流程结束，需检查里面的业务结果。仅在测试环境运行。安装依赖和部分可选资源加载可能需要网络。脚本有 120 秒单进程超时，资源有限时用 --jobs 1。
+
+## 故障点
+
+| 场景 | 设置 |
+|---|---|
+| normal / reject | 正常批准或拒绝 |
+| live | 暂缓 R1 写入等待状态，立即批准，解除暂缓，等待状态落地后重试，无崩溃 |
+| early | 同上，读到审批后、收到用户决定前退出 |
+| pause | R1 已经在等待，用户还没批准 |
+| admit | R2 已建立，尚未消费 R1 |
+| consume | R1 已消费，R2 尚未挂接 Worker |
+| worker | R2 已运行，即将进入 C 的审批决定逻辑 |
+| before | 已记录 approve，进入文件写入函数但尚未写入 |
+| after | 文件 fsync 后，写入函数返回前 |
+| natural | 保存 C 的任务写入后立即退出，不推迟下一份快照。异步提交时可能与新快照竞速，需核对 head |
+| writes | 同上，额外延迟下一份快照，固定 P11 窗口 |
+| advance | 新快照首次写完即退出 |
+| next | 模型第二次接收到工具结果后退出 |
+| single | 关闭人工审批，仅保留 C。让先前快照落盘，延迟下一份快照，在 C 消息写入提交后退出 |
+
+## 关键对照
+
+- live 首次批准遇到 active run 409，稍后可批准。early 崩溃恢复后，即使用户从未决定，也只能通过拒绝清掉残留审批。行为由人为放大的窗口触发，未测自然发生率。
+- before 和 after 恢复前都只有旧中断，审批表为 approve。恢复时拒绝都会覆盖成 reject，模型收到未执行。after 中实际已写入。
+- natural / writes 在原任务的结果写入已存在、下一快照未落地时重启。GET 可看到四个成功结果，普通新输入后模型看到四个错误。advance 保留了四个成功结果。single 表明此问题独立于审批。旧 writes 仍在，丢失的是后续上下文中的结果。
+
+## 进一步定位
+
+检查 LangGraph 的 pregel/_loop.py 中 _first 对普通新输入与恢复输入的不同处理，以及 DeerFlow 的 DanglingToolCallMiddleware。前者是调查入口，后者为缺少返回值的调用生成占位消息。不能仅靠更改占位消息修复历史缺失。此处是原始实验记录。后续结果丢失问题已提交 [PR #9740](https://github.com/bytedance/deer-flow/pull/9740)。

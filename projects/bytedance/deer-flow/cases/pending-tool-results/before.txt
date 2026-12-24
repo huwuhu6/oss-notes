@@ -1,0 +1,67 @@
+full-partial
+{"event": "crash", "reason": "pending writes", "head_messages": 3}
+{"event": "before", "http": 200, "thread": "interrupted", "pending": false, "tools": ["A:success", "B:success", "D:success"]}
+{"event": "followup1", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup2", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup3", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "model", "tools": []}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "totals", "starts": ["start B", "start A", "start D"], "file_bytes": 0}
+full-complete
+{"event": "crash", "reason": "pending writes", "head_messages": 4}
+{"event": "before", "http": 200, "thread": "interrupted", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup1", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup2", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup3", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "model", "tools": []}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "totals", "starts": ["start A", "start B", "start D", "enter C"], "file_bytes": 2}
+full-advance
+{"event": "crash", "reason": "next checkpoint", "head_messages": 0}
+{"event": "before", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup1", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup2", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup3", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "model", "tools": []}
+{"event": "model", "tools": [["A", "success", ""], ["B", "success", ""], ["call_hitl_1", "success", ""], ["D", "success", ""]]}
+{"event": "model", "tools": [["A", "success", ""], ["B", "success", ""], ["call_hitl_1", "success", ""], ["D", "success", ""]]}
+{"event": "model", "tools": [["A", "success", ""], ["B", "success", ""], ["call_hitl_1", "success", ""], ["D", "success", ""]]}
+{"event": "totals", "starts": ["start A", "start D", "start B", "enter C"], "file_bytes": 2}
+delta-partial
+{"event": "crash", "reason": "pending writes", "head_messages": 3}
+{"event": "before", "http": 200, "thread": "interrupted", "pending": false, "tools": ["A:success", "B:success", "D:success"]}
+{"event": "followup1", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup2", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup3", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "model", "tools": []}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "totals", "starts": ["start B", "start D", "start A"], "file_bytes": 0}
+delta-complete
+{"event": "crash", "reason": "pending writes", "head_messages": 4}
+{"event": "before", "http": 200, "thread": "interrupted", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup1", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup2", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "followup3", "http": 200, "thread": "idle", "pending": false, "tools": []}
+{"event": "model", "tools": []}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "model", "tools": [["A", "error", "[Tool call was interrupted and did not return a result.]"], ["B", "error", "[Tool call was interrupted and did not return a result.]"], ["call_hitl_1", "error", "[Tool call was interrupted and did not return a result.]"], ["D", "error", "[Tool call was interrupted and did not return a result.]"]]}
+{"event": "totals", "starts": ["start A", "start D", "start B", "enter C"], "file_bytes": 2}
+delta-advance
+{"event": "crash", "reason": "next checkpoint", "head_messages": 0}
+{"event": "before", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup1", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup2", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "followup3", "http": 200, "thread": "idle", "pending": false, "tools": ["A:success", "B:success", "C:success", "D:success"]}
+{"event": "model", "tools": []}
+{"event": "model", "tools": [["A", "success", ""], ["B", "success", ""], ["call_hitl_1", "success", ""], ["D", "success", ""]]}
+{"event": "model", "tools": [["A", "success", ""], ["B", "success", ""], ["call_hitl_1", "success", ""], ["D", "success", ""]]}
+{"event": "model", "tools": [["A", "success", ""], ["B", "success", ""], ["call_hitl_1", "success", ""], ["D", "success", ""]]}
+{"event": "model", "tools": [["A", "success", ""], ["B", "success", ""], ["call_hitl_1", "success", ""], ["D", "success", ""]]}
+{"event": "totals", "starts": ["start A", "start D", "start B", "enter C"], "file_bytes": 2}
