@@ -34,4 +34,29 @@ before 和 after 的查询都看到 approve 和旧 interrupt，也都没有 C �
 
 ## 查证
 
-[历史矩阵](experiments/matrix.csv) · [两版对照](NEXT.md) · [不含审批的实验](../pending-tool-results/README.md) · [源码](../../workspace/sources.md)
+[历史矩阵](experiments/matrix.csv) · [两版对照](NEXT.md) · [不含审批的实验](../pending-tool-results/README.md) · [源码与证据定位](#源码与证据定位)
+
+## 来源与转向
+
+此前从 MiniClaude 的截断恢复经验出发，研究 [自动恢复](../output-truncation/README.md) 和 [服务端历史](../response-history/README.md)。自动恢复的预算与默认启用价值未定；当时抽样 50 个未分配 bug，37 个有 active-pr 标签、8 个找到相关 PR、5 个有开发者跟进。这是选题依据，不是新人成功率。转向暂停、恢复和幂等性。[工具并行](../../knowledge/agent/tool-execution.md) 推翻了第三项等待会阻塞第四项的预期，正常暂停未发现重放，才改用异常退出。
+
+当前主线 P6 的恢复入口是 [NEXT.md](NEXT.md)；其他任务见 [看板](../../workspace/board.md)。
+
+## 源码与证据定位
+
+- [上游基线 6472fc7](https://github.com/bytedance/deer-flow/tree/6472fc7ce1ae18e720fa5574d8a477570821ec69) · [审批中间件](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/packages/harness/deerflow/approvals/middleware.py#L209-L265) · [Gateway 查找暂停](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/hitl_approval.py#L171-L218) · [消费等待与拒绝例外](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3521-L3554)
+- 先读 [matrix.csv](experiments/matrix.csv)，按 full-before、full-after、full-consume 等键查 [results.json](experiments/results.json)。C 列过滤 allow，writes 列只截取相关任务。[复测](experiments/recheck-6472fc7.jsonl)。
+- 历史矩阵 64c63b1 共 30 组，各组一次有效记录；6472fc7 复测 12 组。强制终止与延时用于命中窗口，不代表生产故障率。未实测 UI、PostgreSQL、多机、真实供应商或子 Agent 审批恢复。
+
+以下路径相对于 [6472fc7 的 backend](https://github.com/bytedance/deer-flow/tree/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend)，harness 指 packages/harness/deerflow。
+
+| 问题 | 入口 |
+|---|---|
+| 新任务与恢复 | app/gateway/routers/thread_runs.py、services.py |
+| 判断暂停 | app/gateway/hitl_approval.py：find_pending_interrupts、validate_resume_request |
+| 消费等待与孤儿清理 | harness/runtime/runs/manager.py：mark_approval_answered、reconcile_orphaned_inflight_runs |
+| 用户决定 | harness/approvals/middleware.py：_decide，runtime.py：record_decision，store.py：finish |
+| 回滚状态 | harness/runtime/runs/worker.py：_capture_rollback_point，runtime/checkpoint_state.py |
+| 缺失结果 | harness/agents/middlewares/dangling_tool_call_middleware.py 请求覆盖逻辑 |
+
+LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1.2.14/libs/langgraph/langgraph/pregel/_loop.py) 的 _first、after_tick、_put_checkpoint 可核对输入与提交。P11 独立证据见 [专题](../pending-tool-results/README.md)。历史动机不代表已重新核验全部上游状态。
