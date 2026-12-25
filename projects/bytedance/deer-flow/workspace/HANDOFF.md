@@ -6,8 +6,8 @@
 
 已知对照中，前两组重启后还能批准，consume 则新消息和批准都 409，全拒绝可解除。不能据此重跑所有工具。需要解释两次 409 再读 [故障恢复](../knowledge/persistence/recovery.md)。
 
-[PR #9740](https://github.com/bytedance/deer-flow/pull/9740) 处理普通追问丢结果，独立跟踪。若讨论它，直接读 [P11](../explorations/pending-tool-results/README.md)。
+已合并的 [PR #9740](https://github.com/bytedance/deer-flow/pull/9740) 处理普通追问丢结果，已结束，独立归档。若讨论它，直接读 [P11](../explorations/pending-tool-results/README.md)。
 
 [专题索引](../README.md) · [环境](environment.md)。用一个例子讲清每张表和用户可见的变化，区分观测、推断和建议。
 
-[切换分支](research-map.md) · [P1–P11](backlog.md)
+[研究看板：切换任务与全部进度](board.md)
