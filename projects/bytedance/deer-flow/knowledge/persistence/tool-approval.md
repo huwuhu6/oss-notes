@@ -32,10 +32,11 @@ decision = await self._decide(request, plan)
 return decision if isinstance(decision, ToolMessage) else await handler(decision)
 ```
 
-这是省略异常处理后的源码。这里有两个主要步骤：
+这是省略异常处理后的源码。这段代码有三个不同的职责：
 
 - `_prepare()`：根据工具、参数、权限配置、用户、Thread、已有授权及自动审核结果生成审批计划。
-- `_decide()`：根据审批计划决定是否执行工具；需要人工审批时，在这里触发中断。
+- `prepare()`：通过 LangGraph 的 `@task` 包装 `_prepare()`，让审批计划的返回值可以独立保存和恢复。配置 SQLite Checkpointer 后，结果会写入数据库的 `writes` 表。
+- `_decide()`：处理审批计划，返回允许执行的工具请求或拒绝 ToolMessage；需要人工审批时，在这里触发中断。真正进入工具执行链路的是外层 `handler()`。
 
 假设 C 的工具调用 ID 为 call_hitl_1，审批计划中的部分字段如下（教学示意，省略其他字段）：
 
@@ -49,7 +50,9 @@ return decision if isinstance(decision, ToolMessage) else await handler(decision
   "policy_digest": "<策略摘要>",
   "owner": "user_1",
   "thread_id": "thread_1",
-  "outcome": "ask"
+  "grant_allowed": false,
+  "outcome": "ask",
+  "reason": "Human approval is required for this operation."
 }
 ```
 
@@ -62,7 +65,22 @@ return decision if isinstance(decision, ToolMessage) else await handler(decision
 | C | ask | 调用 interrupt，等待审批 |
 | D | allow | 返回 request，进入 handler |
 
-如果 outcome 为 deny，`_decide()` 直接返回错误 ToolMessage，不进入 handler。
+`outcome: ask` 表示需要询问用户，并不是用户的最终审批决定。即使用户之后批准，原来的 plan 仍然是 ask。
+
+如果 outcome 为 deny，`_decide()` 直接返回错误 ToolMessage，不进入 handler。对于 ask，主 Agent 的 `_decide()` 核心路径如下（省略其他分支与异常处理）：
+
+```python
+payload = self._payload(plan, context)
+response = interrupt(payload)
+decision, args = self._validate_response(plan, response)
+if bridge is not None:
+    await bridge.record_decision(plan, decision, arguments=args)
+if decision == "reject":
+    return denial(request, ...)
+return request.override(tool_call={**request.tool_call, "args": args})
+```
+
+进入这段代码之前，`_decide()` 会检查 plan 的用户、Thread、策略摘要和操作指纹是否仍与当前请求匹配。
 
 **审批判断发生在各自的工具 Task 内部，而不是整个工具批次的统一入口。** 所以 C 等待审批不会阻止 A、B、D 执行。只有等四个 Task 都完成处理，LangGraph 才能汇总四条工具消息，推进到下一次模型请求。
 
@@ -146,9 +164,45 @@ async def prepare():
 plan = await prepare()
 ```
 
-第一次执行 prepare 时，LangGraph 保存它的返回值。这个返回值在 CP27 关联的 Writes 中表现为准备任务的 `__return__` 写入。C 的外层工具 Task 虽然因为 interrupt 尚未完成，但内部 prepare Task 已经完成了。
+可以把 `@task` 理解成**面向任务执行结果的持久化缓存**：有结果就复用，没有就执行函数并保存结果。这里的主要目的不是提高性能，而是保证中断恢复时使用同一份审批计划。
 
-恢复 C 时，再次执行到 await prepare()，LangGraph 可以复用已持久化的准备任务返回值，而不重新运行 _prepare()。这既保留原来的审批请求 ID，也避免重复调用自动审核模型。原始研究中，官方测试专门覆盖了审核模型在恢复时不被重复调用的行为。
+用伪代码理解这层封装（实际由 LangGraph 调度与 Checkpointer 完成，并非每次调用都直接查询数据库）：
+
+```python
+if 已恢复的任务结果存在:
+    return 已保存的结果
+
+result = await self._prepare(request)
+保存任务结果(result)
+return result
+```
+
+第一次执行 C 时，prepare 生成 plan 并返回，随后 C 在 interrupt 处退出。此时 CP27 关联的 `writes` 表有以下八条记录（简化 Task ID、字段和值）：
+
+| checkpoint_id | task_id | channel | value（解码后） |
+|---|---|---|---|
+| CP27 | PA | `__return__` | A 的审批计划（allow） |
+| CP27 | PB | `__return__` | B 的审批计划（allow） |
+| CP27 | PC | `__return__` | C 的审批计划（ask） |
+| CP27 | PD | `__return__` | D 的审批计划（allow） |
+| CP27 | A | messages | ToolMessage A |
+| CP27 | B | messages | ToolMessage B |
+| CP27 | C | `__interrupt__` | C 的审批请求 |
+| CP27 | D | messages | ToolMessage D |
+
+PA、PB、PC、PD 是内部 prepare Task，A、B、C、D 是外层工具 Task。PC 的 value 就是第一节展示的审批计划经过序列化后的结果。
+
+**PC 已经完成，但 C 尚未完成。** 用户批准后，LangGraph 加载 CP27 及其 Pending Writes。C 从头进入执行流程，再次调用 prepare 时，LangGraph 匹配已恢复的 PC 任务结果，直接返回原来的 plan，不重新运行 _prepare()。
+
+| 代码行为 | 第一次执行 | 恢复执行 |
+|---|---|---|
+| 调用 prepare() | 是 | 是 |
+| 执行 _prepare() | 是 | 否 |
+| plan 来源 | 新生成 | 复用 PC 的 __return__ |
+| request_id | tool_approval:pc | tool_approval:pc |
+| outcome | ask | ask |
+
+这既保留原来的审批请求 ID，也避免重复调用自动审核模型。
 
 这里存在两种不同粒度的恢复：
 
@@ -177,8 +231,6 @@ plan = await prepare()
 
 Gateway 检查当前审批请求是否有效，恢复运行后，`_decide()` 通过 interrupt 获得这个响应。`_validate_response()` 根据 request_id 找到对应决定，再检查 tool_call_id、决定类型和参数。
 
-此外，恢复时还会检查审批计划中的用户、Thread、策略摘要和操作指纹，防止把旧审批决定用于已经变化的操作。
-
 用户的决定主要有以下几种：
 
 | option_id | 后续行为 |
@@ -196,7 +248,7 @@ Gateway 检查当前审批请求是否有效，恢复运行后，`_decide()` 通
 
 | 时刻 | tool_approvals 中 C 的决定 | CP27 关联的 C 工具 Task Writes |
 |---|---|---|
-| 等待审批 | 尚未批准 | __interrupt__ |
+| 等待审批 | 尚无 C 的决定记录 | __interrupt__ |
 | 已批准、即将执行 C | approve | __interrupt__ |
 | C 完成，任务写入落盘 | approve | __interrupt__、__resume__、messages |
 | CP28 落盘 | approve | CP27 的历史 Writes 仍保留 |
@@ -205,7 +257,7 @@ DeerFlow 在实际工具执行之前，通过审批 bridge 的 record_decision()
 
 C 执行完成后，LangGraph 将 __resume__ 和 C 的 messages 作为同一个工具 Task 的写入集合提交。随后才汇总四条工具消息并生成 CP28。
 
-**审批决定已持久化，不等于工具已经执行，也不等于 LangGraph 已经持久化了恢复值。** 这三个时刻之间的故障窗口是后续崩溃恢复研究的重要起点。
+**审批决定已持久化，不等于工具已经执行，也不等于 LangGraph 已经持久化了恢复值。** 完整的多表变化时间线将在数据库流转篇统一展开。
 
 ### 如果用户拒绝 C 呢？
 
@@ -241,23 +293,19 @@ C 没有修改配置文件，但它已经产生了一个有效的任务输出。
 
 如果用户批准 B、拒绝 C，Gateway 可以在同一次审批提交中携带两个决定，分别通过各自的 request_id 和 tool_call_id 匹配对应审批计划。正常提交需要覆盖当前待处理的审批，不能遗漏其中一个。
 
-原始研究使用真实 ToolApprovalMiddleware、LangChain create_agent、SQLite Checkpointer、模拟模型和自定义工具，分别在两个 Python 进程中暂停和恢复。每个工具执行时向独立文件追加记录，以检查是否重复执行。
+| 需要审批 | 暂停时已执行 | 用户决定 | 恢复后新增执行 |
+|---|---|---|---|
+| C | A、B、D | 批准 C | C |
+| C | A、B、D | 拒绝 C | 无 |
+| B、C | A、D | 批准 B、C | B、C |
+| B、C | A、D | 批准 B，拒绝 C | B |
 
-| 实验 | 需要审批 | 暂停时已执行 | 用户决定 | 恢复后新增执行 |
-|---|---|---|---|---|
-| E1 | C | A、B、D | 批准 C | C |
-| E2 | C | A、B、D | 拒绝 C | 无 |
-| E3 | B、C | A、D | 批准 B、C | B、C |
-| E4 | B、C | A、D | 批准 B，拒绝 C | B |
+以最后一种情况为例，恢复时 A、D 的结果直接复用，B、C 分别重新进入各自的 Task，复用各自的审批计划。B 获得 approve 后执行工具，C 获得 reject 后直接返回拒绝 ToolMessage。最终仍然汇总四条工具消息。
 
-四组实验均未发现已完成工具重复执行。这里验证的是正常保存状态后退出进程、再启动进程的恢复路径；工具产生副作用但结果尚未持久化的崩溃窗口属于另一个问题。
-
-在 Gateway 层，原始研究还确认了重复提交已完成审批返回 409、同一提交包含重复审批 ID 返回 422。处于 waiting_for_input 的原 Run 在测试配置下调用取消接口返回 409，审批仍然有效，可以继续拒绝。取消 Run 与拒绝某个工具是不同的业务操作。
-
-本文讨论主 Agent 的持久化 interrupt 路径。子 Agent 使用宿主提供的审批 bridge 等待决定，不能直接套用主 Agent 的 Task 重放过程。
+**同批次的工具可以分别批准或拒绝，已经完成的工具结果不受影响。** 四种情况均经过原始研究的跨进程暂停与恢复实验验证。
 
 源码与研究版本：
 
 - DeerFlow [64c63b1](https://github.com/bytedance/deer-flow/commit/64c63b17dd4e060f3cb8dbc69d5476f9439329d1)：[ToolApprovalMiddleware](https://github.com/bytedance/deer-flow/blob/64c63b17dd4e060f3cb8dbc69d5476f9439329d1/backend/packages/harness/deerflow/approvals/middleware.py)、[Gateway 审批处理](https://github.com/bytedance/deer-flow/blob/64c63b17dd4e060f3cb8dbc69d5476f9439329d1/backend/app/gateway/hitl_approval.py)。
-- 原始研究使用 LangChain 1.3.14、LangGraph 1.2.14；官方审批相关测试 149 项通过。本文复用历史实验结果。
+- 原始研究使用 LangChain 1.3.14、LangGraph 1.2.14；官方审批相关测试 149 项通过。本文复用历史实验结果，范围为正常保存状态后的跨进程恢复。
 - 前置知识：[LangGraph 执行机制](../langgraph/execution.md)、[Checkpoint 与状态恢复](checkpoint.md)、[系统架构](../architecture/overview.md)。
