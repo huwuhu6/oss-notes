@@ -14,9 +14,13 @@
 |---|---|---|
 | 长度耗尽能否完全没有正文 | [真实供应商](../explorations/output-truncation/experiments/README.md) | 推理、正文、终止原因和消耗 |
 | 后续请求是否继续引用响应 ID | [MockTransport](../explorations/response-history/experiments/README.md) | 第二次 HTTP 请求体 |
-| 新输入是否继承增量 | [最小图](../explorations/pending-tool-results/experiments/minimal-graph/minimal.py) | 同一存档复制后换三种输入 |
+| 新输入是否继承增量 | [最小图](../explorations/pending-tool-results/experiments/minimal-graph/README.md) | 同一存档复制后换三种输入 |
 | 会话是否还能继续 | [Gateway 与 SQLite](../explorations/approval-recovery/experiments/crash-matrix/README.md) | HTTP、Run 终态、写入和实际文件 |
 
 真实模型用于确认供应商可能怎样响应。要在指定时刻杀死进程，确定性模型更容易重复。成本和凭据只在第一类出现。真实实验由人手动触发，先核对模型、请求次数、输出上限和重试。预算停用可能有延迟。只在受控步骤注入密钥，禁止向实验归档复制环境、完整请求头、会话凭据或未脱敏日志。
 
 复现脚本会下载依赖、创建临时目录或强制退出子进程。复制到隔离目录运行，避免覆盖归档的 candidate.txt 等原始输出。
+
+## 实验归档
+
+在隔离目录运行后，只将审查过的脚本、依赖和脱敏结果复制回对应专题的 experiments/，新基线结果另存。更新复现说明和专题证据入口，按[研究维护工作流](../../../../research-workflow.md)更新校验清单、提交并核对远端。私有实验仓库只转移脱敏证据，不复制凭据或原始会话。
