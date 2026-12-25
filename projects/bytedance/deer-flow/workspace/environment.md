@@ -4,6 +4,31 @@
 
 [回到项目](../README.md)
 
+## 共享缓存与独立环境
+
+各会话使用自己的源码和 `backend/.venv`，只共享 uv 缓存。已有可用环境且锁文件未变时直接使用。新建环境或更新依赖前，确认检出版本、工作区、解释器及环境归属。不要为节省空间重建他人的环境。
+
+从 oss-notes 根目录取得[同步脚本](uv-sync.sh)的绝对路径。令 `REPO` 指向本次可信的 DeerFlow 源码根目录，以下命令在同一个 shell 运行：
+
+```bash
+sync="$PWD/projects/bytedance/deer-flow/workspace/uv-sync.sh"
+cd "$REPO/backend" || exit 1
+bash "$sync" || exit 1
+.venv/bin/python -m pytest tests/test_run_worker_delta_resume.py -q
+```
+
+最后一行是可选的恢复测试，按任务替换。脚本只为这次 `uv sync --locked` 选择缓存和链接方式，不改全局设置。后续用本地解释器，避免误用别的会话的激活环境。实验若指定了独立 requirements 或其他 Python 版本，遵循该组复现说明。
+
+- 云端默认缓存为 `/workspace/scratch/oss-dev/cache/uv`。同卷且可写时优先 hardlink。缓存可重建，缺包时正常联网下载。只验证离线复用时用 `UV_OFFLINE=1 bash "$sync"`。没有共享卷、跨卷或存在显式配置时沿用 uv 自身设置；若平台拒绝硬链接，可用 `UV_LINK_MODE=copy bash "$sync"` 新建独立环境。
+- 硬链接共享文件内容。不要在 site-packages 内编辑、打补丁或批量改权限。需要更改依赖文件时用全新副本、独立缓存和 copy 模式。未经审查的代码不使用共享缓存。不要删除共享缓存来清理单个任务，也不要链接到其他会话的 .venv。
+- 查看容量用 `df -h /workspace` 和 `df -i /workspace`。同一条 `du -sk "$cache" "$venvA" "$venvB"` 会去掉重复硬链接，单独统计后求和会高估。源码、字节码、构建产物和不同依赖版本仍会增加占用。
+
+### 已验证的范围
+
+2026-12-25，DeerFlow [71fdc18](https://github.com/bytedance/deer-flow/commit/71fdc186f90a825f689a4752362e13bccaa1339d)，Linux ext4、CPython 3.12.16、uv 0.13.15。同一工作空间内两个独立检出，第二份离线安装 231 包。抽查 langchain_core 同一文件的设备和 inode 相同，pytest 启动器独立，deerflow 导入路径各自指向当前源码。第二份 .venv 单看约 950 MiB，按第一份、第二份顺序一起统计，第二份新增约 22 MiB，跑完恢复测试约 57 MiB，不含源码。删除临时副本的环境后，原环境离线同步及同一组 20 项测试仍通过。没有测试跨机器持久性。
+
+这版 `uv pip check` 提示 lark-oapi 要求 websockets <16，而项目强制 16.0。两份环境一致，保持上游锁文件。飞书相关筛选测试 366 项通过，未验证真实服务连接。
+
 ## 本地实验位置
 
 仓库获取与推送见[同步与回退](../../../../research-workflow.md#同步与回退)。以 P6 为例，脚本继续维护在[已有矩阵目录](../explorations/approval-recovery/experiments/crash-matrix/README.md)，不要为每轮复测新建专题。下面从 oss-notes 根目录开始，只准备运行副本：
