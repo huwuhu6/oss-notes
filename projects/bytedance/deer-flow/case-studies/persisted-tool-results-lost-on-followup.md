@@ -265,18 +265,18 @@ Worker 形成的输入可以简化为：
 
 与 CP27 合并后，消息历史中仍保留原来的 System、Human、AI 工具批次。图片中间件随后读取恢复好的 `viewed_images`，在**构造模型请求时**载入图片数据；不会把图片的 Base64 内容永久当作普通 State 消息存起来。新输入中用户明确提供的其他非消息字段优先于恢复值。
 
-### 补充：\`Command(update=...)\` 到底做了什么？
+### 补充：`Command(update=...)` 到底做了什么？
 
-前面 \`view_image\` 执行完成后，返回了：
+前面 `view_image` 执行完成后，返回了：
 
-\`\`\`python
+```python
 return Command(update={
     "messages": [ToolMessage(...)],
     "viewed_images": new_viewed_images
 })
-\`\`\`
+```
 
-**1. \`update\` 是干什么的？**
+**1. `update` 是干什么的？**
 
 它告诉 LangGraph，这个工具需要修改 State 中的哪些字段，以及分别提供什么数据。
 
@@ -287,7 +287,7 @@ return Command(update={
 | task_A | messages | ToolA |
 | task_A | viewed_images | 新图片信息 |
 
-这两条记录可以先写入数据库的 \`writes\` 表。
+这两条记录可以先写入数据库的 `writes` 表。
 
 **2. 那么 A 完成后，会立即调用 Reducer 更新 State 吗？**
 
@@ -301,22 +301,22 @@ return Command(update={
 
 等 C 也执行完成，整个 Super-step 结束后，LangGraph 才会汇总各 Task 的写入，按照各字段的 Reducer 规则合并数据，并保存 CP28。
 
-**3. 那为什么 C 还没执行完，\`aget_state()\` 就能查到 A 的结果？**
+**3. 那为什么 C 还没执行完，`aget_state()` 就能查到 A 的结果？**
 
-因为 \`aget_state()\` 不只是读取 CP27，还会读取已经保存的 Pending Writes，并在内存中临时合并这些数据：
+因为 `aget_state()` 不只是读取 CP27，还会读取已经保存的 Pending Writes，并在内存中临时合并这些数据：
 
-\`\`\`mermaid
+```mermaid
 flowchart TD
     CP["CP27：messages = System、Human、AI"]
     PW["Pending Writes：messages = ToolA、ToolB、ToolD"]
     CP --> Q["aget_state()：读取并临时合并"]
     PW --> Q
     Q --> S["查询返回：System、Human、AI、ToolA、ToolB、ToolD"]
-\`\`\`
+```
 
 数据库中的 CP27 没有变化，CP28 也仍然未提交。**查询能看到更新后的结果，不代表整个 Super-step 已经正式提交了新 State。**
 
-所以要区分三件事：工具通过 \`update\` 提交更新内容、整个 Super-step 完成后合并并保存 State，以及 \`aget_state()\` 为查询临时合并已有写入。
+所以要区分三件事：工具通过 `update` 提交更新内容、整个 Super-step 完成后合并并保存 State，以及 `aget_state()` 为查询临时合并已有写入。
 Codex 指出的修复又经过三类真实工具的针对性验证：
 
 - `view_image`：恢复后由图片中间件组装的载荷，与原始 PNG 字节一致。
