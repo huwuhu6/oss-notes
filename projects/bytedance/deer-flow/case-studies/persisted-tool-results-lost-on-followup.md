@@ -257,11 +257,10 @@ Worker **已经有第三行的完整结果 `[old, new]`**。如果把这个完�
 
 Worker 形成的输入可以简化为：
 
-```python
-{
-    "messages": [ToolA, ToolB, ToolD, Human("继续")],
-    "viewed_images": 已合并的图片信息
-}
+```text
+本轮准备提交给图的输入（示意）
+  messages: [ToolA, ToolB, ToolD, Human("继续")]
+  viewed_images: 已合并好的图片信息
 ```
 
 与 CP27 合并后，消息历史中仍保留原来的 System、Human、AI 工具批次。图片中间件随后读取恢复好的 `viewed_images`，在**构造模型请求时**载入图片数据；不会把图片的 Base64 内容永久当作普通 State 消息存起来。新输入中用户明确提供的其他非消息字段优先于恢复值。
