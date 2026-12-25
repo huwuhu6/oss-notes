@@ -87,45 +87,29 @@ flowchart TD
 
 ### 为什么不直接“继续上次执行”？
 
-我们另外用一个最小 LangGraph 图比较了三种入口。假设四个任务中只有 A、B、D 完成：
+我们还用一个最小 LangGraph 图试过两种更省事的办法：先调用 `invoke(None)` 继续上次执行，或者主动用 `Command(update=...)` 更新图状态。两种办法都能找回已写入的结果，却会**继续启动尚未完成的 C**；其中一种还改变了新消息与旧工具结果的顺序。
 
-| 入口 | 是否找回旧结果 | 对尚未完成的 C |
-|---|---|---|
-| 普通新消息 | 原版丢失 | 不主动执行 |
-| 先 `invoke(None)` 继续，再追问 | 能恢复 | **可能重新执行 C** |
-| `Command(update=...)` | 能合入旧结果，但顺序改变 | **可能重新执行 C** |
+这不符合普通追问的预期。我们只希望取回已经完成的结果，不想让“刚才怎么样了”触发旧工具执行。尤其在 C 已经修改文件、但回执尚未落盘时，重跑 C 可能让文件从 `ok` 变成 `okok`。
 
-这里的 `Command(update=...)` 是**主动更新图状态的 API**，并非工具返回的 `Command(update={...})` 所代表的普通工具输出；两者不要混为同一操作。这组最小图用字母列表测试调度顺序，不将其结果直接推广为所有消息 Reducer 的固定排序。
-
-我们需要的是：**普通追问只取回确定已完成的结果，不擅自继续执行尚未完成的工具。**
-
-因为“没有 ToolMessage”不等于“工具没有执行”。例如 C 的外部动作可能已经把 `ok` 追加到文件，进程却在写入 ToolMessage 之前被杀掉。若为了恢复历史而自动重跑 C，文件就可能变成 `okok`。这属于外部副作用的不确定性，不能靠伪造一条成功或失败消息来解决。
-
-因此选择了第三条修复路线：**在 Worker 接收普通追问时，补上已经被数据库证实的结果，而不是恢复原工具批次的执行。**
+因此我们选择：**在 Worker 接收普通追问时，补上数据库能够核实的已完成结果，不重新启动原来的工具批次。** [最小图实验与方案对照](../explorations/pending-tool-results/decision.md)保留了其他入口的验证细节。
 
 ## 3. 第一次修复：找回已经完成的结果
 
-Worker 在新 Run 开始前，原本就会读取当前会话视图和底层 Pending Writes，供失败回滚使用。修复直接复用这两份数据，不额外增加一次数据库查询。
+Worker 在新 Run 开始前，本来就为了失败回滚读取两份数据：**当前会话视图**与 **CP27 对应的原始 Pending Writes**。前者是读取时已经合并好的消息，可以看到 A、B、D；后者记录每条结果属于哪个 Task、写往哪个 Channel。修复直接复用它们，不额外查询数据库。
 
-两份数据的作用不同：
-
-- **当前视图（`point.messages`）**：显示已经合并后的消息，知道当前批次实际有哪些工具结果、结果的排列顺序。
-- **原始 Writes（`point.pending_writes`）**：知道哪些工具消息确实有任务写入支持，避免仅凭看似相似的消息就误恢复历史结果。
-
-第一版方案使用一个集合 `pending`，从 `messages` Channel 的 Writes 中提取 `tool_call_id`：
+第一次修复从 Pending Writes 中筛选 `messages` 写入，再提取其中的 `tool_call_id`（工具调用 ID）。先放到集合 `pending` 中，因为这一步只需要知道哪些调用已经有结果：
 
 ```python
-# 第一版核心思路（精简示意）
+# 第一版的识别逻辑（示意）：pending_writes 即前面读取的任务写入
 pending = set()
-for task_id, channel, value in point.pending_writes:
-    if channel != "messages":
-        continue
-    for message in value:
-        if isinstance(message, ToolMessage):
-            pending.add(message.tool_call_id)
+for task_id, channel, value in pending_writes:
+    if channel == "messages":
+        for message in value if isinstance(value, (list, tuple)) else [value]:
+            if isinstance(message, ToolMessage):
+                pending.add(message.tool_call_id)
 ```
 
-接着定位 `point.messages` 末尾连续的 ToolMessage，找到它们前面的 AIMessage 工具批次；只保留**同时属于这批 AI 工具调用、又有 Pending Writes 支持**的结果。保留当前视图里的原顺序，并检查重复 ID，避免把历史批次或异常写入混进来。
+再从**当前会话视图**定位末尾的工具结果及它们对应的 AIMessage，只保留**属于当前这批调用、又有 Pending Writes 证明已完成**的结果。结果顺序沿用当前视图；重复或无法核实的调用 ID 不凭猜测恢复。
 
 例如：
 
@@ -182,15 +166,15 @@ Human("刚才怎么样了")
 4. 从**同一个 Checkpointer** 启动真正的 `run_agent()`，传入一条新 HumanMessage。
 5. 检查新节点收到的消息、最终保存的历史、工具调用次数和 Run 状态。
 
-```python
-# 测试的核心断言（节选）
-assert record.status == RunStatus.success
-assert sorted(calls) == ["a", "b"]        # 旧工具没有重复执行
-assert seen == [[*expected, "question"]] # 已完成结果出现在新问题前
-assert _ids(await graph.aget_state(config)) == [
-    *expected, "question", "answer"
-]
-```
+这里无需先弄懂测试代码里的变量名，只看它最终验证了什么：
+
+| 验证对象 | 部分完成时的预期 | 全部完成时的预期 |
+|---|---|---|
+| 新节点实际收到的消息 ID | `batch, result-a, question` | `batch, result-a, result-b, question` |
+| 旧工具执行次数 | A、B 各执行一次，不再重跑 | A、B 各执行一次，不再重跑 |
+| 新 Run 与最终历史 | 成功；上述消息后追加 `answer` | 成功；上述消息后追加 `answer` |
+
+`batch` 是小测试图里发起工具调用的 AI 消息，`result-a/b` 是工具回执，`question` 是崩溃后新发的用户消息。这样既能确认旧结果被找回，也能确认它们排在新问题前面，而且旧工具没有执行第二次。
 
 首次测试使用 **Full / Delta × 部分完成 / 全部完成 = 四组**，四组在修复前失败、修复后通过。
 
@@ -208,7 +192,7 @@ assert _ids(await graph.aget_state(config)) == [
 
 第一次修复只考虑了工具产生的 ToolMessage，却忽略了**一个工具可以同时修改 State 的多个字段**。
 
-在当前的工具并行执行场景里，**一个 Tool Call 对应一个工具 Task；一个 Task 可以产生多个 Channel 的 Writes**。这是一组实际调度关系，不意味着所有 LangGraph 工作流都必须让 Tool Call 与 Task 一一对应。
+在当前的工具并行执行场景里，**一个 Tool Call 对应一个工具 Task；一个 Task 可以产生多个 Channel 的 Writes**。
 
 ```mermaid
 flowchart LR
@@ -257,25 +241,19 @@ pending = {
 
 找到 `task_A` 后，便能知道除了 `messages`，还应恢复 `viewed_images`；其他工具若写了 `artifacts` 等字段，同样可以从对应 Task 的 Writes 找出。
 
-最终代码并不是把所有原始写入一股脑重放。它先选出当前批次里**确实已经完成**的 Task，再选这些 Task 写过、并且图允许写入的非消息字段，然后取当前视图里**已经合并好的字段值**：
+最终修复也不是把同一 Task 的所有原始记录重新执行一遍：先确认哪些 Task 已完成，再从这些 Task 的 Writes 找到**还需要补回的 State 字段**。真正传入新一轮的，是当前会话视图里这些字段**已经合并好的完整值**，而不是原始 Writes 里单独的新增部分。
 
-```python
-completed = {pending[message.tool_call_id] for message in results}
-fields = {
-    key for task, key, _ in point.pending_writes
-    if task in completed and key != "messages"
-}
+拿一个使用“追加规则”的列表字段举例（教学示意，不特指 `viewed_images`）：
 
-writable = graph_writable_channels(graph) or frozenset()
-reducers = graph_reducer_channels(graph) or frozenset()
-updates = {"messages": results}
+| 数据处于哪里 | 列表内容 |
+|---|---|
+| CP27 中原本的数据 | `[old]` |
+| A 的 Pending Writes 新增的数据 | `[new]` |
+| 读取 CP27 + Pending Writes 后的当前视图 | `[old, new]` |
 
-for key in fields & writable & point.state_values.keys():
-    value = copy.deepcopy(point.state_values[key])
-    updates[key] = Overwrite(value) if key in reducers else value
-```
+Worker **已经有第三行的完整结果 `[old, new]`**。如果把这个完整列表再当成一次“追加更新”，原本的 `[old]` 可能被重复加进去，变成 `[old, old, new]`。
 
-**取已经合并好的值，而不是将旧增量再合并一遍。** 假设某个列表字段原来是 `[old]`，工具新增 `[new]`，当前视图已经是 `[old, new]`。若把整个 `[old, new]` 再交给“追加型” Reducer，旧数据可能重复。`Overwrite` 明确表示用这个完整值覆盖；不是再次追加一份增量。这里是解释该保护措施的教学例子，不代表 `viewed_images` 本身一定使用列表追加规则。
+所以，对采用 Reducer 合并规则的字段，恢复时使用 `Overwrite`：**直接用 `[old, new]` 覆盖，而不是再追加一次**。普通字段直接使用完整值即可。至于哪些 Task 已完成、哪些字段允许恢复，源码由 `_pending_tool_updates()` 负责筛选；这里不需要逐个追踪它内部的临时变量。
 
 Worker 形成的输入可以简化为：
 
@@ -356,7 +334,7 @@ flowchart TD
     N --> I["提取 tool_call_id → 匹配 Task ID"]
 ```
 
-这里的“保存成 dict / ToolMessage”指**读取并还原后的 Python 数据类型**；数据库底层使用序列化编码保存数据，并不是 SQL 表直接放一个活的 Python 对象。我们不需要研究字节编码格式，恢复逻辑只要兼容两种读取结果即可。
+图里的 `dict` 和 `ToolMessage` 指**重启后从数据库读出来的数据类型**。我们不需要研究它们在数据库里的具体编码，只需要在恢复时统一成 `ToolMessage`。
 
 当前视图之所以可能已经显示正常，是因为消息字段的合并规则在还原 State 时能够把字典形式处理成 ToolMessage；**原始 Pending Writes 与已经合并好的 State 不是同一种数据表示**。不能只根据查询接口看到 ToolMessage，就认定底层写入里也一定是 ToolMessage。
 
@@ -392,7 +370,7 @@ for raw in value if isinstance(value, (list, tuple)) else [value]:
 
 两条 Review 都集中在同一段 Worker 恢复逻辑，因此最后放进**第二次 Commit** [`14e0a04`](https://github.com/bytedance/deer-flow/commit/14e0a04c407983d906e820b9015127eeaccfe2df)：既恢复同一 Task 的其他 State 更新，也兼容字典形式的工具消息。整个 PR 的主要改动只有两次代码提交，不应把“Codex Review 修复”和“维护者 Review 修复”误认为各自独立的一次提交。
 
-最终的 Worker 在普通追问前调用 `_pending_tool_updates(rollback_point, agent)`。它的关键顺序是：
+最终的 Worker 在普通追问前，会从先前为了回滚保存的两份数据中恢复结果（源码把它们装在 `rollback_point` 里）。`_pending_tool_updates()` 负责计算需要补回的消息和其他 State 字段；关键顺序是：
 
 ```mermaid
 flowchart TD
@@ -406,7 +384,7 @@ flowchart TD
     G --> H["未完成工具仍由原中间件按缺失结果处理"]
 ```
 
-对照最终源码，最关键的入口确实是：
+最后，Worker 把计算好的恢复结果放进本轮新输入。源码中的 `updates` 就是要补回的字段，`graph_input` 是用户刚发来的新输入：
 
 ```python
 if updates := _pending_tool_updates(rollback_point, agent):
@@ -417,7 +395,7 @@ if updates := _pending_tool_updates(rollback_point, agent):
     }
 ```
 
-这里 `**graph_input` 让普通新输入中的显式字段优先；`messages` 单独按“已完成工具结果在前、新 Human 在后”合并。此前读取回滚点已经拿到的 `aget` 视图与 `aget_tuple` 原始写入被复用，未添加单独的数据库查询。
+这里先放恢复值、再放用户新输入，所以用户明确提供的同名非消息字段优先；`messages` 则单独处理，保证已完成工具结果排在新消息前面。整个过程复用了启动前已经读取的两份数据，没有为了修复额外查库。
 
 最终验证包括：
 
