@@ -50,4 +50,4 @@ flowchart TD
 
 把故障点移到 after，恢复后文件仍保留两个字节。模型收到的拒绝消息却含有 `The tool was not executed.`。拒绝可以清掉暂停，不能撤销文件操作。**看到结果缺失时，默认结论应是执行情况待核实。** 本实验没有观察到重复写入，不能宣称已经发生了重复执行。
 
-[项目索引](../../README.md) · [术语](../../glossary.md) · [源码定位](../../workspace/sources.md)
+[项目索引](../../README.md) · [术语](../../glossary.md) · [源码定位](../../explorations/approval-recovery/README.md#源码与证据定位)
