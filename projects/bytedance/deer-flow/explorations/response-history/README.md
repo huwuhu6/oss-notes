@@ -27,3 +27,5 @@
 这是模拟 HTTP 的局部实验。未验证完整主 Agent 是否另有清理，也没证实真实供应商会报错。重新启动前先核对 [#9312](https://github.com/bytedance/deer-flow/pull/9312) 和后续处理，避免重复贡献。
 
 [复现说明](experiments/README.md) · [测试构造](experiments/test_followup.py) · [返回原始问题](../output-truncation/README.md)
+
+历史响应协议实验基线为 adce4bf；不与后续审批矩阵或 P11 基线混用。
