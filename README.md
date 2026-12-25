@@ -8,6 +8,6 @@
 
 新项目放在 `projects/<owner>/<repo>/`。先写一条有内容的阅读路径，等遇到独立主题再拆页。正式代码保留在 Fork，需密钥的实验放在私有实验仓库。
 
-[写作工作流](workflow.md) · [写作偏好](writing.md) · [写作示例](writing-examples.md) · [探索模板](templates/case.md) · [决策模板](templates/adr.md) · [研究维护工作流](research-workflow.md) · [协作规则](AGENTS.md)
+[写作工作流](workflow.md) · [写作偏好](writing.md) · [写作示例](writing-examples.md) · [案例文章模板](templates/case.md) · [决策模板](templates/adr.md) · [研究维护工作流](research-workflow.md) · [协作规则](AGENTS.md)
 
 在仓库根目录运行 `sha256sum -c SHA256SUMS` 校验实验文件。
