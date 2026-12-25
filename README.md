@@ -4,10 +4,10 @@
 
 | 项目 | 理解系统 | 回顾探索 | 接着做 |
 |---|---|---|---|
-| [DeerFlow](projects/bytedance/deer-flow/README.md) | [从一次请求开始](projects/bytedance/deer-flow/knowledge/architecture/overview.md) | [从模型截断到崩溃恢复](projects/bytedance/deer-flow/workspace/research-map.md) | [当前交接](projects/bytedance/deer-flow/workspace/HANDOFF.md) |
+| [DeerFlow](projects/bytedance/deer-flow/README.md) | [从一次请求开始](projects/bytedance/deer-flow/knowledge/architecture/overview.md) | [研究看板](projects/bytedance/deer-flow/workspace/board.md) | [当前交接](projects/bytedance/deer-flow/workspace/HANDOFF.md) |
 
 新项目放在 `projects/<owner>/<repo>/`。先写一条有内容的阅读路径，等遇到独立主题再拆页。正式代码保留在 Fork，需密钥的实验放在私有实验仓库。
 
-[写作工作流](workflow.md) · [写作偏好](writing.md) · [写作示例](writing-examples.md) · [探索模板](templates/case.md) · [决策模板](templates/adr.md) · [协作规则](AGENTS.md)
+[写作工作流](workflow.md) · [写作偏好](writing.md) · [写作示例](writing-examples.md) · [探索模板](templates/case.md) · [决策模板](templates/adr.md) · [研究维护工作流](research-workflow.md) · [协作规则](AGENTS.md)
 
 在仓库根目录运行 `sha256sum -c SHA256SUMS` 校验实验文件。
