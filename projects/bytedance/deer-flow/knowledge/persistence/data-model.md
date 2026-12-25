@@ -4,6 +4,33 @@
 
 前面分别理解了 [Checkpoint](checkpoint.md) 和 [工具审批](tool-approval.md)，现在沿同一条业务时间线观察数据库。本文依据 DeerFlow 64c63b1 的历史 SQLite 实验，T1、R1、R2、CP27、CP28 和任务字母均为教学简写，表格展示解码后的关键记录，省略无关写入。
 
+先看全程，再逐步展开代码和数据。下文伪代码是机制对照，不是可直接运行的源码；保留关键真实函数名，省略框架内部调度与其他中间件。
+
+```mermaid
+flowchart TD
+    U[用户发起任务] --> R1[R1 running]
+    R1 --> M1[M1 返回四个工具调用]
+    M1 --> CP27[CP27：3 条消息]
+    CP27 --> A[A 执行]
+    CP27 --> B[B 执行]
+    CP27 --> C[C interrupt]
+    CP27 --> D[D 执行]
+    A --> W[保存任务写入]
+    B --> W
+    C --> W
+    D --> W
+    W --> P[R1 waiting_for_input]
+    P --> H[用户批准]
+    H --> R2[R1 success / R2 running]
+    R2 --> L[加载 CP27 和 Pending Writes]
+    L --> X[复用 ABD，恢复 C]
+    X --> Y[记录 approve，执行 C]
+    Y --> Z[保存 C 的任务写入]
+    Z --> CP28[CP28：7 条消息]
+    CP28 --> M2[M2 最终回答]
+    M2 --> F[R2 success]
+```
+
 ## 1. 四张表与关联关系
 
 | 表 | 管理方 | 回答的问题 |
@@ -45,6 +72,27 @@ flowchart TD
 
 Gateway 接收用户请求，RunManager 创建 R1，Worker 驱动 Agent。
 
+从 Gateway 到 Worker 的调用关系可以简化为：
+
+```python
+async def handle_request(thread_id, input):
+    run = create_run(thread_id, input)  # INSERT runs: R1
+    start_run(run)                     # UPDATE: running
+    await execute(run)
+
+async def execute(run):
+    config = {"configurable": {"thread_id": run.thread_id}}
+    await graph.ainvoke(run.input, config)
+    state = await graph.aget_state(config)
+    if state.interrupts:
+        # UPDATE runs: waiting_for_input + 审批元数据
+        mark_waiting_for_input(run, state.interrupts)
+    else:
+        mark_success(run)              # UPDATE: success
+```
+
+R1 和 R2 都可以走这个 Worker 执行入口。
+
 runs 新增记录：
 
 | run_id | thread_id | status | metadata.hitl_approval |
@@ -56,6 +104,16 @@ runs 新增记录：
 | thread_id | checkpoint_id | parent_checkpoint_id | checkpoint 中的 messages |
 |---|---|---|---|
 | T1 | CP27 | CP26 | SystemMessage、HumanMessage、AIMessage[A,B,C,D] |
+
+```python
+messages = [SystemMessage(...), HumanMessage(...)]  # 2 条
+response = await model.ainvoke(messages)           # M1
+messages = add_messages(messages, response)        # 3 条
+# 经过相关中间件，保存 CP27
+save_checkpoint(messages, ...)
+tasks = prepare_next_tasks(...)                   # A、B、C、D
+await runner.atick(tasks)                          # 并行调度
+```
 
 CP27 只有三条消息，四个工具调用都在同一条 AIMessage 中。LangGraph 依靠 State、通道版本等数据准备下一批 Task，而不是依靠 runs 表判断下一步执行哪个节点。
 
@@ -69,6 +127,55 @@ CP27 只有三条消息，四个工具调用都在同一条 AIMessage 中。Lang
 ## 3. 并行执行：C 等待审批
 
 四个任务进入审批中间件，先通过带 @task 的 prepare() 生成并持久化审批计划，再进入 _decide()。假设 A、B、D 已执行完成，C 调用 interrupt() 暂停。
+
+```mermaid
+flowchart TD
+    CP27 --> A[A prepare: allow]
+    CP27 --> B[B prepare: allow]
+    CP27 --> C[C prepare: ask]
+    CP27 --> D[D prepare: allow]
+    A --> AR[handler → ToolMessage A]
+    B --> BR[handler → ToolMessage B]
+    C --> CI[interrupt → 审批载荷]
+    D --> DR[handler → ToolMessage D]
+```
+
+四个 Task 都进入同一套审批代码：
+
+```python
+async def awrap_tool_call(request, handler):
+    @task(name="prepare_tool_approval")
+    async def prepare():
+        return await self._prepare(request)
+
+    plan = await prepare()  # 首次生成并保存，恢复时复用
+    decision = await self._decide(request, plan)
+    if isinstance(decision, ToolMessage):
+        return decision
+    return await handler(decision)
+```
+
+_decide() 的核心路径（省略其他策略、身份校验及异常处理）：
+
+```python
+async def _decide(request, plan):
+    if plan["outcome"] == "allow":
+        await bridge.record_decision(plan, "allow")
+        return request
+    if plan["outcome"] == "deny":
+        await bridge.record_decision(plan, "deny")
+        return denial(request, plan["reason"])
+
+    payload = self._payload(plan, context)
+    response = interrupt(payload)  # R1 中断；R2 返回用户决定
+    decision, args = self._validate_response(plan, response)
+    await bridge.record_decision(plan, decision, arguments=args)
+    if decision == "reject":
+        return denial(request, "用户拒绝")
+    return request.override(
+        tool_call={**request.tool_call, "args": args}
+    )
+```
 
 ### tool_approvals
 
@@ -154,7 +261,50 @@ Gateway 校验等待状态、审批 ID、工具调用 ID 和决定是否合法�
 
 为什么 C 还没执行，R1 就已经 success？因为 R1 的等待阶段已得到处理，后续工作交给 R2。消费旧审批也用于防止重复提交。
 
+恢复请求的 Gateway 逻辑：
+
+```python
+async def handle_approval(thread_id, response):
+    old_run = find_waiting_run(thread_id)  # SELECT runs
+    validate_approval(old_run, response)
+    mark_approval_answered(old_run)       # UPDATE R1: success
+    new_run = create_run(
+        thread_id=thread_id,
+        input=Command(resume=response)    # INSERT R2
+    )
+    await execute(new_run)
+```
+
 R2 的 Worker 传入 Command(resume=...)。LangGraph 加载 CP27 和 Pending Writes，A、B、D 复用已保存的结果，C 重新进入工具任务，复用 prepare 子任务保存的审批计划。
+
+恢复时，数据库中的记录重新进入内存：
+
+```python
+saved = await checkpointer.aget_tuple(config)  # SELECT checkpoints + writes
+self.checkpoint = saved.checkpoint             # CP27
+self.checkpoint_pending_writes = saved.pending_writes
+self.tasks = prepare_next_tasks(...)           # 重建 A、B、C、D
+self._reapply_writes_to_succeeded_nodes()       # 恢复已完成任务的 Task.writes
+await runner.atick(self.tasks.values())        # 仅未完成的 C 需要执行
+```
+
+| Task | 恢复后的 Task.writes | 是否重新执行 |
+|---|---|---|
+| A | messages: ToolMessage A | 否 |
+| B | messages: ToolMessage B | 否 |
+| C | 无完成结果 | 是 |
+| D | messages: ToolMessage D | 否 |
+
+```mermaid
+flowchart TD
+    DB[(数据库 writes)] -->|加载| PW[checkpoint_pending_writes]
+    PW -->|匹配 Task ID| A[A.writes]
+    PW -->|匹配 Task ID| B[B.writes]
+    PW -->|匹配 Task ID| D[D.writes]
+    PW -->|复用 prepare 结果| PC[C 的原审批计划]
+    PC --> C[C 重新进入 awrap_tool_call]
+    C --> I[interrupt 返回 approve]
+```
 
 C 再次执行到 interrupt() 时获得 approve。_decide() 校验决定，调用 record_decision()，随后才交给 handler 执行工具。
 
@@ -188,6 +338,75 @@ A、B、D 原记录不变。consumed 表示审批决定已处理，不代表工�
 
 ## 5. C 执行完成：推进 CP28
 
+### 从 Task.writes 到数据库
+
+C 的 Task 已在恢复时重建，不需要再创建新 Task。现在观察它的写入如何从单个任务流向内存公共列表和数据库。
+
+| 数据结构 | 位置 | 职责 |
+|---|---|---|
+| `Task.writes` | 内存，每个 Task 独立持有 | 保存该任务的写入，供 apply_writes() 汇总 |
+| `checkpoint_pending_writes` | 内存，Loop 持有 | 汇集当前 Checkpoint 的任务写入 |
+| `writes` 表 | 数据库 | 保存任务写入，供后续恢复 |
+
+将审批中间件和 LangGraph 内部写入过程放在一起看（跨层伪代码，append 表示框架记录写入的效果，并非业务工具手动调用）：
+
+```python
+response = interrupt(payload)  # 获得 approve
+# LangGraph 在当前任务中记录 resume 写入
+task_C.writes.append(("__resume__", response))
+
+await bridge.record_decision(plan, "approve")
+# 窗口 1：审批决定已落盘，C 尚未执行
+
+result_C = await handler(request)
+# 窗口 2：文件已修改，C 的结果尚未落盘
+
+# LangGraph 将工具输出记录到当前 Task
+task_C.writes.append(("messages", result_C))
+
+# Task 完成后，提交整个任务的写入集合
+loop.put_writes(task_C.id, task_C.writes)
+# 等待实际持久化完成后，才进入窗口 3：
+# C 的结果已落盘，CP28 尚未保存
+```
+
+loop.put_writes() 的简化内部逻辑：
+
+```python
+def put_writes(self, task_id, writes):
+    # 普通任务：移除内存列表中该任务的旧写入
+    self.checkpoint_pending_writes = [
+        w for w in self.checkpoint_pending_writes
+        if w[0] != task_id
+    ]
+    # 将 (channel, value) 转成 (task_id, channel, value)
+    self.checkpoint_pending_writes.extend(
+        (task_id, channel, value)
+        for channel, value in writes
+    )
+    # 提交 Checkpointer 持久化（可能异步）
+    checkpointer.put_writes(config, writes, task_id)
+```
+
+这里省略特殊 channel 去重、过滤及异步调度。内存中替换 C 的旧写入，不等于删除数据库中的历史中断记录。
+
+```mermaid
+flowchart TD
+    T["C 的 Task.writes：resume + messages"]
+    T -->|loop.put_writes| P["checkpoint_pending_writes：带 Task ID 的写入"]
+    P -->|Checkpointer 持久化| DB[(CP27 的 writes 表)]
+    T -->|保留供汇总| R[apply_writes]
+    A[A.writes] --> R
+    B[B.writes] --> R
+    D[D.writes] --> R
+    R --> M[add_messages]
+    M --> CP28[CP28：7 条消息]
+```
+
+注意两条路径的区别：持久化走 put_writes()，更新 State 走 apply_writes()。后者读取各个 Task.writes，而不是直接拿数据库 writes 表做 reducer。
+
+### 数据库记录变化
+
 C 调用 write_file，文件发生实际修改，工具返回 ToolMessage C。正常路径中，LangGraph 将 C 的 __resume__ 和 messages 作为同一个任务的写入集合提交。原 __interrupt__ 仍保留在数据库中。
 
 | task_id（简写） | channel | value | 相对等待阶段 |
@@ -202,6 +421,29 @@ C 调用 write_file，文件发生实际修改，工具返回 ToolMessage C。�
 
 四个外层工具任务均已得到结果，LangGraph 调用 apply_writes()，通过 messages 的 reducer 将四条 ToolMessage 合并到原有三条消息中。
 
+```python
+def after_tick(self):
+    apply_writes(
+        self.checkpoint,
+        self.channels,
+        self.tasks.values(),
+        ...
+    )
+    # add_messages: 3 + 4 = 7 条消息
+    self.checkpoint_pending_writes.clear()
+    self._put_checkpoint(...)  # 保存 CP28
+```
+
+```mermaid
+flowchart TD
+    CP27[CP27：System / Human / AI] --> R[apply_writes + add_messages]
+    A[ToolMessage A] --> R
+    B[ToolMessage B] --> R
+    C[ToolMessage C] --> R
+    D[ToolMessage D] --> R
+    R --> CP28[CP28：原 3 条 + 4 条工具消息]
+```
+
 checkpoints 新增 CP28：
 
 | checkpoint_id | parent_checkpoint_id | messages 数量 | 内容 |
@@ -213,6 +455,13 @@ CP27 并没有被 UPDATE 成 CP28，而是新增了一份快照。内存中的 c
 
 Agent 进入下一次模型请求前的中间件，模型获得完整工具结果并生成最终回答。后续节点继续产生 Checkpoint，Worker 正常结束后更新 R2 为 success。
 
+```python
+response = await model.ainvoke(messages)     # M2，输入 7 条消息
+messages = add_messages(messages, response) # 假设直接回答：8 条
+# 后续节点保存 Checkpoint
+# Worker 更新 R2 为 success
+```
+
 这里有三个先后发生的事件：
 
 1. 审批决定落盘：tool_approvals 中 C 为 approve。
@@ -220,6 +469,14 @@ Agent 进入下一次模型请求前的中间件，模型获得完整工具结�
 3. 工具结果落盘：writes 中出现 C 的 messages 和 __resume__，随后推进 Checkpoint。
 
 **三个事件并不是一个跨数据库与文件系统的原子事务。** 文件已经修改，进程仍可能在工具结果持久化前退出；C 的结果已经持久化，也可能尚未生成 CP28。具体恢复故障留给案例文章展开。
+
+| 持久化状态 | 窗口 1 | 窗口 2 | 窗口 3 |
+|---|---|---|---|
+| C 的 approve | 有 | 有 | 有 |
+| 文件修改 | 未发生 | 已发生 | 已发生 |
+| C 的 __resume__ | 无 | 无 | 有 |
+| C 的 messages 写入 | 无 | 无 | 有 |
+| 最新 Checkpoint | CP27 | CP27 | CP27 |
 
 ## 6. 用户拒绝会改变什么
 
@@ -255,12 +512,12 @@ Agent 进入下一次模型请求前的中间件，模型获得完整工具结�
 
 | 时间点 | runs | tool_approvals（C） | checkpoints | CP27 的关键 Writes |
 |---|---|---|---|---|
-| 工具开始前 | R1 running | 无 | CP27，3 条 | 尚无本批结果 |
-| 等待审批 | R1 waiting_for_input | 无 | CP27，3 条 | 4 计划 + ABD 结果 + C 中断 |
-| 批准并恢复 | R1 success，R2 running | approve | CP27，3 条 | 同上 |
-| C 结果已持久化 | 同上 | approve | CP27，3 条（若尚未推进） | 再增加 C resume 和结果 |
-| 工具阶段完成 | 同上 | approve | CP28，7 条 | CP27 历史写入保留 |
-| 最终回答完成 | R1、R2 success | approve | 后续快照 | 历史写入保留 |
+| 工具开始前 | R1 running | 无 | CP27，3 条消息 | 尚无本批结果 |
+| 等待审批 | R1 waiting_for_input | 无 | CP27，3 条消息 | 4 计划 + ABD 结果 + C 中断 |
+| 批准并恢复 | R1 success，R2 running | approve | CP27，3 条消息 | 同上 |
+| C 结果已持久化 | 同上 | approve | CP27，3 条消息（若尚未推进） | 再增加 C resume 和结果 |
+| 工具阶段完成 | 同上 | approve | CP28，7 条消息 | CP27 历史写入保留 |
+| 最终回答完成 | R1、R2 success | approve | 后续快照（假设直接回答：8 条消息） | 历史写入保留 |
 
 正常路径主要发生 INSERT 和 UPDATE，没有因为完成工具阶段而删除旧 Checkpoint 或历史 Writes。异步持久化下，逻辑执行进度可能领先于数据库。
 
