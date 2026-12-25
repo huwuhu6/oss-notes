@@ -31,7 +31,7 @@ CP27 含模型发出的四个工具调用，A/B/C/D 的结果还在关联写入�
 | 先 invoke(None) 再追问 | A B C D H2 | A B C D H2 | C |
 | Command(update=...) | H2 A B C D | H2 A B C D | C |
 
-只测完整批次，第二种很像答案。少一条结果后，这个办法会把 C 跑起来。第三种还改变了顺序。最小图用列表追加验证调度，不把这个顺序直接推广到所有消息合并器。见[原始六行结果](experiments/minimal-graph/graph.jsonl)和[独立脚本](experiments/minimal-graph/minimal.py)。在干净的 Python 3.12 环境中进入 experiments/minimal-graph，安装 requirements.txt 后执行 `python minimal.py`。实验会主动退出子进程。
+只测完整批次，第二种很像答案。少一条结果后，这个办法会把 C 跑起来。第三种还改变了顺序。最小图用列表追加验证调度，不把这个顺序直接推广到所有消息合并器。见[原始六行结果](experiments/minimal-graph/graph.jsonl)和[独立脚本](experiments/minimal-graph/minimal.py)。复现步骤及限制见[最小图实验说明](experiments/minimal-graph/README.md)。
 
 | 路径 | 能否恢复真实内容 | 代价与风险 |
 |---|---|---|
