@@ -22,7 +22,7 @@ A、B、D 读目录，C 追加写入 ok。只关注主 Agent。
 
 **这里没有两次独立审批。** C 的中间件产生审批请求，图保存暂停信息，服务端将可读状态返回给前端。Gateway 还保存运行记录，帮助判断哪次等待可以被消费。别把这几种用途都想象成一张含有 pending/approve 的审批清单。
 
-[项目索引](../../README.md) · [术语](../../glossary.md) · [源码定位](../../workspace/sources.md)
+[项目索引](../../README.md) · [术语](../../glossary.md) · [源码定位](../../explorations/approval-recovery/README.md#源码与证据定位)
 
 ## 点完按钮之后
 
