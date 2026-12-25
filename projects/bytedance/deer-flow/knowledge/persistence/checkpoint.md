@@ -60,16 +60,23 @@
 - `v`、`id`、`ts`：格式版本、存档 ID、生成时间。
 - `channel_values`：各 Channel 的内容，包括业务数据和内部调度信号。
 - `channel_versions`：各 Channel 的最新版本。
-- `versions_seen`：各节点已经消费的 Channel 版本。
+- `versions_seen`：各节点已经见过的 Channel 版本。
 
 **为什么调度需要版本号？**
 
 如果只有 A → B，执行完 A 后查边关系表就能找到 B。但在并行、汇合和循环中，调度器还需要知道哪些输入发生了新变化。LangGraph 用 Channel 统一表达业务数据和调度信号。
 
-例如 `add_edge("A", "B")` 编译后，A 会向 `branch:to:B` 写入信号，B 则以该 Channel 作为触发条件。假设连续两次信号都是 None，仅比较值无法区分两次写入：
+假设图中有两个节点 X → Y（与前面的四个工具 Task 无关）。编译 `add_edge("X", "Y")` 后，X 向 `branch:to:Y` 写入信号，Y 以该 Channel 为触发条件。
 
-- `channel_versions`：从 2 增加到 3。
-- B 的 `versions_seen`：仍为 2。
+假设 X 已经触发过一次 Y，现在 X 再次写入 None：
+
+| 字段 | 第一次写入后，Y 已运行 | 第二次写入后，Y 尚未运行 |
+|---|---|---|
+| 写入的信号 | None | None |
+| channel_versions 中该 Channel 的版本 | 2 | 3 |
+| versions_seen 中 Y 已见过的版本 | 2 | 2 |
+
+**两次写入的值相同，但版本不同。**
 
 调度器据此识别新更新，并结合 Channel 可用性决定是否调度 B。**Checkpoint 保存这些版本信息，才能在重启后继续调度。**
 
@@ -98,19 +105,19 @@ Checkpointer 还保存 thread_id、父 Checkpoint ID 和 step 等关联信息。
 
 审批准备子任务与外层工具 Task 有各自的 Task ID。
 
-**这些记录都关联 CP27。在 CP28 生成之前，它们就是 Pending Writes。** CP28 生成后，旧记录仍保留在 writes 表中，但不再是 CP28 的 Pending Writes。
+**这些记录都关联 CP27。在 CP28 生成之前，它们就是 Pending Writes。** CP28 生成后，本例中的旧记录仍保留在 writes 表中，但不再是 CP28 的 Pending Writes。
 
 此时 CP27 只有三条消息，A、B、D 的结果却已经落盘，恢复时可以直接复用。
 
 ## 2. 从 CP27 到 CP28
 
-上面已经看到了数据库里的 Writes，但执行循环真正合并状态时，使用的却是 Task.writes。两者之间还有一个内存列表 checkpoint_pending_writes。沿着一次审批恢复来看这三个位置分别什么时候写入、什么时候读取。
+上面已经看到了数据库里的 Writes，但执行循环真正合并状态时，使用的却是 Task.writes。两者之间还有一个内存列表 `checkpoint_pending_writes`。沿着一次审批恢复来看这三个位置分别什么时候写入、什么时候读取。
 
 以下代码根据 [LangGraph 当前主分支 _loop.py](https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/_loop.py) 简化，省略审批子任务和异步落盘细节。历史实验使用 1.2.14。
 
 ### 第一阶段：A、B、D 完成，C 等待审批
 
-CP27 已经保存，调度器创建四个 Task。刚开始时，每个 Task 的 writes 都为空，当前 Checkpoint 的公共列表也为空。
+CP27 已经保存，调度器创建四个 Task。刚开始时，每个 Task 的 writes 都为空，当前 Checkpoint 的`checkpoint_pending_writes`也为空。
 
 假设 A 最先执行完毕，它产生一条 messages 写入：
 
@@ -118,7 +125,7 @@ CP27 已经保存，调度器创建四个 Task。刚开始时，每个 Task 的 
 # Task A 自己的写入
 task_A.writes = [("messages", msg_A)]
 
-# loop 维护的公共列表
+# loop 维护的`checkpoint_pending_writes`
 checkpoint_pending_writes = [
     ("A", "messages", msg_A)
 ]
@@ -145,7 +152,7 @@ def put_writes(self, task_id, writes):
     # 省略过滤、特殊任务和异步提交逻辑
 ```
 
-**正常执行时，`put_writes()` 更新公共列表，并触发数据库写入。**
+**正常执行时，`put_writes()` 更新`checkpoint_pending_writes`，并触发数据库写入。**
 
 等 B、D 完成，C 触发 interrupt，三个位置的逻辑内容如下（不是运行时对象的逐字 dump）：
 
@@ -155,13 +162,13 @@ def put_writes(self, task_id, writes):
 | checkpoint_pending_writes | (A, messages, msg_A)、(B, messages, msg_B)、(D, messages, msg_D)、(C, __interrupt__, request) |
 | 数据库 writes | 上述记录关联 CP27，另有审批准备子任务记录 |
 
-C 尚未完成，不能推进到 CP28。此时 `_pending_interrupts()` 读取公共列表，通过 `read_task_statuses()` 找出仍待回答的 interrupt ID。
+C 尚未完成，不能推进到 CP28。此时 `_pending_interrupts()` 读取`checkpoint_pending_writes`，通过 `read_task_statuses()` 找出仍待回答的 interrupt ID。
 
 ### 第二阶段：新 Run 恢复 C
 
-原 Run 已结束，假设进程也重启了。原来的 Task 对象和公共列表都不再存在，数据库记录仍然保留。
+原 Run 已结束，假设进程也重启了。原来的 Task 对象和`checkpoint_pending_writes`都不再存在，数据库记录仍然保留。
 
-用户批准 C 后，新 Run 加载 CP27 和它的 Pending Writes。这里才是公共列表在恢复中的关键用途：
+用户批准 C 后，新 Run 加载 CP27 和它的 Pending Writes。这里才是`checkpoint_pending_writes`在恢复中的关键用途：
 
 ```python
 self.checkpoint_pending_writes = saved.pending_writes
@@ -176,7 +183,7 @@ self.tasks = prepare_next_tasks(
 self._reapply_writes_to_succeeded_nodes(self.tasks)
 ```
 
-prepare_next_tasks 根据 Checkpoint 和相关写入准备任务。随后 _reapply_writes_to_succeeded_nodes 读取公共列表，把已完成任务的输出恢复到各自的 Task.writes：
+prepare_next_tasks 根据 Checkpoint 和相关写入准备任务。随后 _reapply_writes_to_succeeded_nodes 读取`checkpoint_pending_writes`，把已完成任务的输出恢复到各自的 Task.writes：
 
 ```python
 writes = (
@@ -196,15 +203,15 @@ for tid, status in read_task_statuses(writes).items():
 | C | 未完成，尚无工具结果 | 恢复执行 |
 | D | messages: msg_D | 复用结果 |
 
-**公共列表的核心用途之一：将数据库中的写入恢复到对应的 Task.writes。** 此次加载不改变数据库。
+**`checkpoint_pending_writes`的核心用途之一：将数据库中的写入恢复到对应的 Task.writes。** 此次加载不改变数据库。
 
-为什么需要公共列表？除了恢复任务结果，任务准备、中断判断、动态任务创建也需要读取当前阶段的写入。统一维护一份内存记录，就不必让这些逻辑分别查询数据库。
+为什么需要`checkpoint_pending_writes`？除了恢复任务结果，任务准备、中断判断、动态任务创建也需要读取当前阶段的写入。统一维护一份内存记录，就不必让这些逻辑分别查询数据库。
 
 ### 第三阶段：C 完成，生成 CP28
 
-C 执行成功后，产生 `__resume__` 和 ToolMessage。此时 `put_writes()` 会替换公共列表中 C 的旧写入，而实验数据库仍保留原来的 `__interrupt__`，并新增恢复与工具结果记录。
+C 执行成功后，产生 `__resume__` 和 ToolMessage。此时 `put_writes()` 会替换`checkpoint_pending_writes`中 C 的旧写入，而实验数据库仍保留原来的 `__interrupt__`，并新增恢复与工具结果记录。
 
-**公共列表维护当前任务状态，数据库保留持久化历史。** 两者并非逐条镜像。
+**`checkpoint_pending_writes` 中 C 的旧写入已被替换，而数据库仍保留 C 的中断记录。**
 
 四个任务均得到处理后，执行循环可以推进：
 
@@ -239,12 +246,16 @@ def after_tick(self):
 
 这里清空的只是内存列表，**不会删除数据库中的历史 Writes。**
 
-| 时刻 | Task.writes | 公共列表 | 数据库 |
-|---|---|---|---|
-| C 完成 | 四个工具结果 | 当前阶段更新后的记录 | CP27 + 已保存 Writes |
-| apply_writes | 用于合并状态 | 尚未清空 | 最新 CP 可能仍是 CP27 |
-| clear | 不要求立即清空 | 空 | 历史 Writes 保留 |
-| _put_checkpoint 完成持久化 | 下一阶段将替换任务集合 | 空 | CP28，7 条消息 |
+以下只展示四个工具的 messages 写入，省略审批相关写入。假设 CP28 落盘前尚未准备下一批 Task：
+
+| 时刻 | Task.writes | checkpoint_pending_writes | 内存 messages Channel | 数据库最新 CP |
+|---|---|---|---|---|
+| C 完成 | A、B、C、D | A、B、C、D | 3 条 | CP27 |
+| apply_writes 后 | A、B、C、D | A、B、C、D | 7 条 | CP27 |
+| clear 后 | A、B、C、D | 空 | 7 条 | CP27 |
+| CP28 落盘 | A、B、C、D | 空 | 7 条 | CP28 |
+
+CP27 关联的历史 Writes 在本例中仍保留。
 
 **故障窗口：** 异步持久化下，四个工具结果可能已经落盘，而 CP28 尚未保存。
 
