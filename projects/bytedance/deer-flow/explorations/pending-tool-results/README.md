@@ -1,5 +1,7 @@
 # 读得回来，为什么一追问就丢？
 
+> 完整的发现、修复、两轮 Review 与验证过程已整理为 [DeerFlow PR #9740 案例文章](../../case-studies/persisted-tool-results-lost-on-followup.md)。本页保留原始探索记录与实验入口。
+
 **P11 · 已提交 [Issue #9738](https://github.com/bytedance/deer-flow/issues/9738) 和 [PR #9740](https://github.com/bytedance/deer-flow/pull/9740)。** 以下讲原版行为。想先理解存档结构，读[快照、任务写入与查询](../../knowledge/persistence/checkpoint.md)。
 
 ## 1. 把崩溃往后挪一步
