@@ -18,7 +18,7 @@
 - [清空本地工具调用，为什么还会引用旧响应？](explorations/response-history/README.md)
 - [用户已批准，重启后还要点拒绝？](explorations/approval-recovery/stranded-approval.md)
 - [文件里明明有 ok，模型为什么说没执行？](explorations/approval-recovery/uncertain-execution.md)
-- [GET 看到成功，追问却四个都失败？](explorations/pending-tool-results/README.md)
+- [GET 看到成功，追问却四个都失败？——PR #9740 完整案例](case-studies/persisted-tool-results-lost-on-followup.md) · [原始探索与实验](explorations/pending-tool-results/README.md)
 
 ## 接着研究
 
