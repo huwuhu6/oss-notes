@@ -175,4 +175,4 @@ flowchart TD
 - [启动 Run](https://github.com/bytedance/deer-flow/blob/64c63b17dd4e060f3cb8dbc69d5476f9439329d1/backend/app/gateway/services.py#L2664)
 - [Worker 驱动 Agent](https://github.com/bytedance/deer-flow/blob/64c63b17dd4e060f3cb8dbc69d5476f9439329d1/backend/packages/harness/deerflow/runtime/runs/worker.py#L1936-L1988)
 
-[更细的请求链路](request-lifecycle.md) · [术语索引](../../glossary.md) · [源码与实验索引](../../workspace/sources.md)
+[更细的请求链路](request-lifecycle.md) · [术语索引](../../glossary.md) · [源码与实验索引](../../explorations/approval-recovery/README.md#源码与证据定位)
