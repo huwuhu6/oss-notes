@@ -31,7 +31,7 @@ CP27 含模型发出的四个工具调用，A/B/C/D 的结果还在关联写入�
 | 先 invoke(None) 再追问 | A B C D H2 | A B C D H2 | C |
 | Command(update=...) | H2 A B C D | H2 A B C D | C |
 
-只测完整批次，第二种很像答案。少一条结果后，这个办法会把 C 跑起来。第三种还改变了顺序。最小图用列表追加验证调度，不把这个顺序直接推广到所有消息合并器。见[原始六行结果](minimal/graph.jsonl)和[独立脚本](minimal/minimal.py)。在干净的 Python 3.12 环境中进入 minimal，安装 requirements.txt 后执行 `python minimal.py`。实验会主动退出子进程。
+只测完整批次，第二种很像答案。少一条结果后，这个办法会把 C 跑起来。第三种还改变了顺序。最小图用列表追加验证调度，不把这个顺序直接推广到所有消息合并器。见[原始六行结果](experiments/minimal-graph/graph.jsonl)和[独立脚本](experiments/minimal-graph/minimal.py)。在干净的 Python 3.12 环境中进入 experiments/minimal-graph，安装 requirements.txt 后执行 `python minimal.py`。实验会主动退出子进程。
 
 | 路径 | 能否恢复真实内容 | 代价与风险 |
 |---|---|---|
@@ -43,11 +43,11 @@ CP27 含模型发出的四个工具调用，A/B/C/D 的结果还在关联写入�
 
 选第三项。只在当前会话头的普通用户输入上处理，按原顺序将结果放到追问前。跳过历史重放、编辑重跑及审批恢复。保留真实的失败结果，遇到无法可靠配对的批次不猜测。无需新增数据库读取。
 
-没有解决审批等待丢失、外部副作用不确定或已损坏的历史。若框架改变新输入合并语义、出现结果重复，或工具输出不再位于末尾，应先重跑 [对照实验](experiments/README.md)，再决定是否移除或替换这段逻辑。
+没有解决审批等待丢失、外部副作用不确定或已损坏的历史。若框架改变新输入合并语义、出现结果重复，或工具输出不再位于末尾，应先重跑 [对照实验](experiments/gateway/README.md)，再决定是否移除或替换这段逻辑。
 
 ## 最终补丁与验证
 
 - 首版 [6a6d0da](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)：复用回滚快照，筛选末批真实 ToolMessage，缺失 C 仍走旧占位。
 - Review 后 [14e0a04](https://github.com/huwuhu6/deer-flow/commit/14e0a04c407983d906e820b9015127eeaccfe2df)：调用 ID 映射 task ID，恢复同任务可写 companion channels 的已物化值，reducer 字段用 Overwrite；逐条 convert_to_messages 兼容 Full 原始 dict 和 Delta ToolMessage，异常条目跳过、重复 ID 放弃猜测。
 - 1186 focused tests passed，87 skipped；非完整后端套件。Review、真实图回归和限制见案例。
-- [Gateway 六组对照及复现](experiments/README.md)；[原审批矩阵](../approval-recovery/README.md#源码与证据定位)。不解决审批阻塞、未知外部副作用或旧损坏历史。
+- [Gateway 六组对照及复现](experiments/gateway/README.md)；[原审批矩阵](../approval-recovery/README.md#源码与证据定位)。不解决审批阻塞、未知外部副作用或旧损坏历史。

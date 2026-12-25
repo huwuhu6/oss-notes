@@ -8,7 +8,7 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 ## P1-P2：执行结果未知
 
-重启后，拒绝残留审批。先把容易干扰判断的再次批准步骤拿掉。[单工具复现](single/README.md)直接拒绝，[四工具矩阵](experiments/matrix.csv)则在拒绝前还尝试了新消息和批准。
+重启后，拒绝残留审批。先把容易干扰判断的再次批准步骤拿掉。[单工具复现](experiments/single-tool/README.md)直接拒绝，[四工具矩阵](experiments/crash-matrix/matrix.csv)则在拒绝前还尝试了新消息和批准。
 
 | 证据 | before | after |
 |---|---|---|
@@ -17,7 +17,7 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 | 拒绝后可查到的决定 | reject | reject |
 | 真实文件 | 未写入 | 两字节 ok |
 
-从[单工具实测记录](single/results.txt)还能读到相同的工具消息。
+从[单工具实测记录](experiments/single-tool/results.txt)还能读到相同的工具消息。
 
 > The tool was not executed. The user rejected the operation. Do not retry without new user authorization.
 
@@ -44,9 +44,9 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 | admit | R1 waiting_for_input，R2 pending | 409 → 200 |
 | consume | R1 success，R2 pending | 409 → 409，随后全拒绝 200，追问 200 |
 
-固定基线为 6472fc7ce1ae18e720fa5574d8a477570821ec69。复测结果在 [recheck-6472fc7.jsonl](experiments/recheck-6472fc7.jsonl)。[原始矩阵](experiments/matrix.csv) 和 [首次轨迹](experiments/results.json) 的版本是 64c63b1，见 [实验说明](experiments/README.md)。
+固定基线为 6472fc7ce1ae18e720fa5574d8a477570821ec69。复测结果在 [recheck-6472fc7.jsonl](experiments/crash-matrix/recheck-6472fc7.jsonl)。[原始矩阵](experiments/crash-matrix/matrix.csv) 和 [首次轨迹](experiments/crash-matrix/results.json) 的版本是 64c63b1，见 [实验说明](experiments/crash-matrix/README.md)。
 
-在 experiments 子目录用 Linux 和 Python 3.12 执行：
+在 experiments/crash-matrix 子目录用 Linux 和 Python 3.12 执行：
 
 ```bash
 lab=$(mktemp -d)
@@ -75,7 +75,7 @@ P7–P9、T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一�
 ## 源码与证据定位
 
 - [上游基线 6472fc7](https://github.com/bytedance/deer-flow/tree/6472fc7ce1ae18e720fa5574d8a477570821ec69) · [审批中间件](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/packages/harness/deerflow/approvals/middleware.py#L209-L265) · [Gateway 查找暂停](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/hitl_approval.py#L171-L218) · [消费等待与拒绝例外](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3521-L3554)
-- 先读 [matrix.csv](experiments/matrix.csv)，按 full-before、full-after、full-consume 等键查 [results.json](experiments/results.json)。C 列过滤 allow，writes 列只截取相关任务。[复测](experiments/recheck-6472fc7.jsonl)。
+- 先读 [matrix.csv](experiments/crash-matrix/matrix.csv)，按 full-before、full-after、full-consume 等键查 [results.json](experiments/crash-matrix/results.json)。C 列过滤 allow，writes 列只截取相关任务。[复测](experiments/crash-matrix/recheck-6472fc7.jsonl)。
 - 历史矩阵 64c63b1 共 30 组，各组一次有效记录；6472fc7 复测 12 组。强制终止与延时用于命中窗口，不代表生产故障率。未实测 UI、PostgreSQL、多机、真实供应商或子 Agent 审批恢复。
 
 以下路径相对于 [6472fc7 的 backend](https://github.com/bytedance/deer-flow/tree/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend)，harness 指 packages/harness/deerflow。

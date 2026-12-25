@@ -36,6 +36,6 @@ A、B、D 读目录，C 追加写入 ok。只关注主 Agent。
 | 改为拒绝 C | 同一组观测 | 无写入，三条成功加一条拒绝 |
 | 模型给出最终回答 | 运行终态和会话消息 | R2 成功，正常对照中 Thread 空闲 |
 
-这次让模拟模型在收到结果后直接回答。真实任务也可能生成另一批调用，再走一遍模型和工具阶段。实验里的 approve 与 reject 两条路径见[正常对照](../../explorations/approval-recovery/experiments/matrix.csv)的 normal 和 reject。
+这次让模拟模型在收到结果后直接回答。真实任务也可能生成另一批调用，再走一遍模型和工具阶段。实验里的 approve 与 reject 两条路径见[正常对照](../../explorations/approval-recovery/experiments/crash-matrix/matrix.csv)的 normal 和 reject。
 
 [区分执行粒度](../agent/execution-model.md) · [前端怎么得知审批](../approval/mechanism.md)

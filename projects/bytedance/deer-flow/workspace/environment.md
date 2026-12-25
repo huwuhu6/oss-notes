@@ -4,14 +4,18 @@
 
 [回到项目](../README.md)
 
+## 云电脑获取资料
+
+首次在终端执行 `git clone https://github.com/huwuhu6/oss-notes.git`，已有副本在仓库根目录执行 `git pull --ff-only`。按专题路径直接读取文件；需要运行时将对应实验目录复制到隔离位置。新云电脑若无旧副本，重新克隆即可；私有仓库需已有授权，不把令牌写入命令或文档。
+
 ## 选哪一层实验
 
 | 问题 | 最小环境 | 观察什么 |
 |---|---|---|
 | 长度耗尽能否完全没有正文 | [真实供应商](../explorations/output-truncation/experiments/README.md) | 推理、正文、终止原因和消耗 |
 | 后续请求是否继续引用响应 ID | [MockTransport](../explorations/response-history/experiments/README.md) | 第二次 HTTP 请求体 |
-| 新输入是否继承增量 | [最小图](../explorations/pending-tool-results/minimal/minimal.py) | 同一存档复制后换三种输入 |
-| 会话是否还能继续 | [Gateway 与 SQLite](../explorations/approval-recovery/experiments/README.md) | HTTP、Run 终态、写入和实际文件 |
+| 新输入是否继承增量 | [最小图](../explorations/pending-tool-results/experiments/minimal-graph/minimal.py) | 同一存档复制后换三种输入 |
+| 会话是否还能继续 | [Gateway 与 SQLite](../explorations/approval-recovery/experiments/crash-matrix/README.md) | HTTP、Run 终态、写入和实际文件 |
 
 真实模型用于确认供应商可能怎样响应。要在指定时刻杀死进程，确定性模型更容易重复。成本和凭据只在第一类出现。真实实验由人手动触发，先核对模型、请求次数、输出上限和重试。预算停用可能有延迟。只在受控步骤注入密钥，禁止向实验归档复制环境、完整请求头、会话凭据或未脱敏日志。
 
