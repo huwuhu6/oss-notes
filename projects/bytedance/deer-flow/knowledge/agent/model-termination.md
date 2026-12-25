@@ -41,7 +41,7 @@
 | Anthropic | stop_reason = max_tokens |
 | Gemini | finishReason = MAX_TOKENS |
 
-DeerFlow 通过 [ModelLengthFinishReasonMiddleware](https://github.com/bytedance/deer-flow/blob/adce4bf83bef86ed0aa902bf9f615c62a2d6f34e/backend/packages/harness/deerflow/agents/middlewares/model_length_finish_reason_middleware.py) 处理长度限制。这里引用的是原始研究使用的版本，而不是对未来版本行为的保证。
+DeerFlow 通过 [ModelLengthFinishReasonMiddleware](https://github.com/bytedance/deer-flow/blob/adce4bf83bef86ed0aa902bf9f615c62a2d6f34e/backend/packages/harness/deerflow/agents/middlewares/model_length_finish_reason_middleware.py) 处理长度限制。链接固定到原始研究版本。
 
 供应商的原始响应还会经过 SDK 和 LangChain 模型适配器。因此即使供应商提供了某个字段，也需要确认它是否保留在中间件实际收到的消息元数据中，以及相关检测器是否启用。
 
@@ -74,7 +74,7 @@ flowchart TD
 
 原始研究先抽取分类函数，使用模拟消息进行独立测试。Chat Completions 的 length 和 Anthropic 的 max_tokens 未被误判，而 Responses 与 Ollama 的相关模拟消息出现误判。这个阶段只验证了分类函数，不代表所有真实供应商请求都会触发相同问题。
 
-这不是简单增加一个长度检测器就一定能解决的问题，还需要核对中间件的执行顺序。相关历史讨论见 [Issue #9439](https://github.com/bytedance/deer-flow/issues/9439) 和 [PR #9441](https://github.com/bytedance/deer-flow/pull/9441)。
+**长度检测必须在可能触发空响应重试的判断之前生效，或让两处判断使用一致的截断识别逻辑。**相关历史讨论见 [Issue #9439](https://github.com/bytedance/deer-flow/issues/9439) 和 [PR #9441](https://github.com/bytedance/deer-flow/pull/9441)。
 
 ## 3. 截断之后工具批次怎么办
 
@@ -143,7 +143,16 @@ MiniClaude 的历史实验还发现，仅在单次恢复请求降低思考档位
 
 在[消息历史](messages.md)中，我们区分了本地保存的消息与实际交给模型的输入。对于每次发送完整历史的接口，框架可以通过清理本地截断响应来控制下一次请求包含哪些消息。但如果使用服务端响应历史，例如 Responses API 的 previous_response_id，下一次请求可能只发送新增消息，并引用之前的服务端响应。
 
-原始研究中，开启自动引用上一响应时，捕获到用户要求 Continue 后的请求仍引用被截断的 resp_length。虽然本地工具调用已经清空，服务端引用却没有随之改变。这项实验验证的是实际发送的请求结构，并没有证明真实供应商一定会返回 HTTP 400。
+原始实验开启自动引用上一响应后，模型返回被截断的响应 resp_length。用户输入 Continue，本地虽然已经清空截断批次的工具调用，实际捕获的下一次请求仍包含以下字段（节选）：
+
+```json
+{
+  "previous_response_id": "resp_length",
+  "input": [{"role": "user", "content": "Continue."}]
+}
+```
+
+**本地消息已经清理，但下一次请求仍引用服务端的截断响应。** 实验确认了请求结构，未验证真实供应商是否返回 HTTP 400。
 
 因此，恢复策略必须同时考虑模型结束原因、工具是否已经执行，以及下一次请求究竟引用了哪段历史。详细实验见[响应历史研究](../../explorations/response-history/README.md)与[输出截断研究](../../explorations/output-truncation/README.md)。
 
