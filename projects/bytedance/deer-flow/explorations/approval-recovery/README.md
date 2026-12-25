@@ -1,46 +1,76 @@
-# 经过哪些反例，我们才把问题拆开
+# 审批恢复｜P1–P10、T3–T4
 
-最初想找的是“批准后崩溃会不会重复写文件”。正常暂停后分进程恢复没有重写 A、B、D，于是我们把退出点移到 C 写完的那一刻。沿着这个问题分出了三条线。
-
-- [文件已写，为什么工具消息说没执行？](uncertain-execution.md)
-- [审批已经出现，为什么却无法继续？](stranded-approval.md)
-- [结果已经保存，为什么仍会消失？](../pending-tool-results/README.md)
-
-[运行故障矩阵](experiments/README.md) · [下一步实验](NEXT.md)
-
-以下推理来自实验和代码，不代表上游作者的设计动机。
-
-## 1. “看得见审批框，所以一定有一条等待记录？”
-
-如果成立，读到暂停后立刻批准就应该能成功。live 中先延迟 R1 的收尾，GET 已能读到中断，批准却返回 409；放开收尾后再次批准成功。我们只验证了接口。实际浏览器有没有在这个间隙显示按钮还不知道。
-
-这个反例把“暂停已经可见”和“服务端已经可以消费等待”分成两件事。下一步把进程退出插到两者之间，early 重启后短暂的竞争变成持续的双 409。
-
-## 2. “是不是只要启动 R2 就会丢失恢复资格？”
-
-admit 和 consume 都已建立 R2，而且退出时都还 pending。差异是前者 R1 仍在等，后者 R1 已 success。恢复后只有前者能再次批准。于是下一题缩小到消费等待和挂接 Worker 之间。实验能判断故障点，不代表生产恢复代码也有足够证据识别它。
-
-## 3. “没写入工具结果，重试一次就行了？”
-
-before 和 after 的查询都看到 approve 和旧 interrupt，也都没有 C 的结果。前者文件未写，后者文件里有 ok。两者都可以通过全拒绝解除，后者会让模型听到与文件不符的“没有执行”。
-
-因此多存一次批准状态只能证明授权。要判断能否重试，还需要外部回执、幂等约束或能证明执行尚未开始的记录。此次没有观察到实际重复写入。
-
-## 4. “工具结果消失肯定也与审批相关？”
-
-关掉人工审批仍复现。把退出点从任务写入之后移到下一快照提交之后，错误消失。GET 能读到结果，后续模型却读不到，排查方向从审批表转向普通新输入如何继承历史。只改错误占位文案仍然拿不回真实输出。
-
-这才有了 [P11 的选择](../pending-tool-results/decision.md)。最初关于长度截断的疑问属于另一条线，不能用这里的进程崩溃实验来证明。
-
-## 查证
-
-[历史矩阵](experiments/matrix.csv) · [两版对照](NEXT.md) · [不含审批的实验](../pending-tool-results/README.md) · [源码与证据定位](#源码与证据定位)
+任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）；未重新核验最新上游。
 
 ## 来源与转向
 
-此前从 MiniClaude 的截断恢复经验出发，研究 [自动恢复](../output-truncation/README.md) 和 [服务端历史](../response-history/README.md)。自动恢复的预算与默认启用价值未定；当时抽样 50 个未分配 bug，37 个有 active-pr 标签、8 个找到相关 PR、5 个有开发者跟进。这是选题依据，不是新人成功率。转向暂停、恢复和幂等性。[工具并行](../../knowledge/agent/tool-execution.md) 推翻了第三项等待会阻塞第四项的预期，正常暂停未发现重放，才改用异常退出。
+MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../response-history/README.md) → 审批恢复与幂等性。历史选题抽样：50 个未分配 bug，37 个 active-pr、8 个相关 PR、5 个开发者跟进；不是贡献成功率。[并行工具](../../knowledge/agent/tool-execution.md) 实验推翻第三项等待阻塞第四项的预期；正常跨进程批准未重放 A/B/D，C 只写一次，遂注入崩溃。
 
-当前主线 P6 的恢复入口是 [NEXT.md](NEXT.md)；其他任务见 [看板](../../workspace/board.md)。
+## P1-P2：执行结果未知
+
+重启后，拒绝残留审批。先把容易干扰判断的再次批准步骤拿掉。[单工具复现](single/README.md)直接拒绝，[四工具矩阵](experiments/matrix.csv)则在拒绝前还尝试了新消息和批准。
+
+| 证据 | before | after |
+|---|---|---|
+| 崩溃时的审批决定 | approve | approve |
+| 图里 C 的结果 | 无 | 无 |
+| 拒绝后可查到的决定 | reject | reject |
+| 真实文件 | 未写入 | 两字节 ok |
+
+从[单工具实测记录](single/results.txt)还能读到相同的工具消息。
+
+> The tool was not executed. The user rejected the operation. Do not retry without new user authorization.
+
+最后一句保护了后续授权。第一句却在 after 中被文件内容直接推翻。把故障注入移到工具内部以后，进入函数的计数也失去了单独证明写入成功的能力。我们真正需要核对的是外部效果。
+
+- 注入：C 追加 ok；before 在修改前退出，after 在 fsync 后、返回图之前退出。进入函数次数不证明副作用。
+- 机制：Gateway 无等待 Run 时允许符合条件的全拒绝清理；中间件沿普通拒绝路径生成确定未执行消息。after 反证该语义。可见决定 approve→reject，不证明全部审计历史丢失。
+- 候选：区分普通拒绝与恢复清理，后者表达结果未知、可能生效、先核对且不自动重试；UNKNOWN 不是已确定的数据库枚举。授权快照不能原子提交外部效果；幂等键/外部回执须实际验证。
+- 验收：普通拒绝、before、after 三组；检查独立审计事件。未观察到重复写入或真实模型重试。[审批原理](../../knowledge/approval/lifecycle.md)。
+
+## P3-P6-P10：审批阻塞
+
+- live：延迟 R1 收尾，GET 可见 C，立即批准 409，收尾后成功。仅接口证据，UI 未测。
+- early：同窗口退出，用户尚未决定；重启 R1 error，残留 C，新消息与首次批准均 409。
+- admit/consume：R2 均 pending，区别是 R1 是否已被消费。不能仅凭 interrupt 存在且等待 Run 缺失允许批准，否则 after 也被放行；全部要求拒绝又损害 early 的批准机会。
+- 历史关联：[7979 消费窗口](https://github.com/bytedance/deer-flow/pull/7979#discussion_r4504262981)、[拒绝清理](https://github.com/bytedance/deer-flow/pull/7979#discussion_r4506490154)、[#8033 工具级审批](https://github.com/bytedance/deer-flow/pull/8033)、[#9421 测试等待](https://github.com/bytedance/deer-flow/pull/9421)（不证明生产窗口消失）。
+- 候选设计（未实施）：审批表完整生命周期、图仅存引用；或审批与执行拆节点，先提交授权。均需处理并发消费与未知副作用。交互区分拒绝授权与放弃恢复。[逐表变化](../../knowledge/persistence/recovery.md)。
+
+## P6 最小对照
+
+| 注入点 | 退出时的 Run | 恢复后先发消息、再批准 |
+|---|---|---|
+| pause | R1 waiting_for_input | 409 → 200 |
+| admit | R1 waiting_for_input，R2 pending | 409 → 200 |
+| consume | R1 success，R2 pending | 409 → 409，随后全拒绝 200，追问 200 |
+
+固定基线为 6472fc7ce1ae18e720fa5574d8a477570821ec69。复测结果在 [recheck-6472fc7.jsonl](experiments/recheck-6472fc7.jsonl)。[原始矩阵](experiments/matrix.csv) 和 [首次轨迹](experiments/results.json) 的版本是 64c63b1，见 [实验说明](experiments/README.md)。
+
+在 experiments 子目录用 Linux 和 Python 3.12 执行：
+
+```bash
+lab=$(mktemp -d)
+git clone https://github.com/bytedance/deer-flow.git "$lab/upstream"
+git -C "$lab/upstream" checkout --detach 6472fc7ce1ae18e720fa5574d8a477570821ec69
+python3.12 -m venv "$lab/venv"
+source "$lab/venv/bin/activate"
+python -m pip install -r requirements.txt
+python run.py "$lab/upstream" pause admit consume --storage both --jobs 2 > "$lab/next.jsonl"
+python verify.py "$lab/next.jsonl"
+```
+
+在该子目录用 `python3 verify.py recheck-6472fc7.jsonl` 可直接对照存档。脚本比较的是旧故障特征，修复版跑出差异后应检查新行为，不能一律视为失败。运行结束不代表业务成功，需读 trace 中的 action 和 terminal。探针会主动终止自己的子进程，勿接入实际服务或用户目录。
+
+## 调研顺序和验收条件
+
+1. 在新 main 上对照审批消费操作与任务挂接之间的持久化事实。确认请求身份、审批 ID、执行权、租约和 Run 状态是否足以证明 Worker 绝未开始。探针知道自己在哪儿退出，生产恢复代码未必知道。
+2. 区分临时竞争和持续失败。live 只是早到的批准，待 R1 收尾即可成功。early、worker、before、after 分别作为边界，不默认归入同一个补丁。
+3. 先讨论能否让“明确未开始”的请求重新获得批准机会、拒绝仍有效；确认不会消费新的暂停、绕过身份校验、重复调度或改变正常并发准入。无法证明副作用时应显式表示执行情况未知，不建议自动重跑。
+4. 单独评估 after 的错误提示及可见审批决定变化。未证明审计记录完全丢失，也未证明发生了重复执行。先查现有 Issue、PR 和设计理由，再决定是否另报。
+
+## 其他边界
+
+P7–P9、T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
 
 ## 源码与证据定位
 

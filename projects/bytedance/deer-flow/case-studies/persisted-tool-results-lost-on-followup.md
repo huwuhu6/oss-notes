@@ -91,7 +91,7 @@ flowchart TD
 
 这不符合普通追问的预期。我们只希望取回已经完成的结果，不想让“刚才怎么样了”触发旧工具执行。尤其在 C 已经修改文件、但回执尚未落盘时，重跑 C 可能让文件从 `ok` 变成 `okok`。
 
-因此我们选择：**在 Worker 接收普通追问时，补上数据库能够核实的已完成结果，不重新启动原来的工具批次。** [最小图实验与方案对照](../explorations/pending-tool-results/decision.md)保留了其他入口的验证细节。
+因此我们选择：**在 Worker 接收普通追问时，补上数据库能够核实的已完成结果，不重新启动原来的工具批次。** [最小图实验与方案对照](../explorations/pending-tool-results/README.md#方案取舍)保留了其他入口的验证细节。
 
 ## 3. 第一次修复：找回已经完成的结果
 
@@ -504,5 +504,5 @@ if updates := _pending_tool_updates(rollback_point, agent):
 - [第一次提交 6a6d0da](https://github.com/bytedance/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c) · [最终修复提交 14e0a04](https://github.com/bytedance/deer-flow/commit/14e0a04c407983d906e820b9015127eeaccfe2df)
 - [合并版本 Worker：`_pending_tool_updates`](https://github.com/bytedance/deer-flow/blob/60b78525b50067bb487eea7f1b8be258e4980c8a/backend/packages/harness/deerflow/runtime/runs/worker.py) · [回归测试](https://github.com/bytedance/deer-flow/blob/60b78525b50067bb487eea7f1b8be258e4980c8a/backend/tests/test_run_worker_delta_resume.py)
 - [Codex Review](https://github.com/bytedance/deer-flow/pull/9740#discussion_r5046041516) · [维护者 Review](https://github.com/bytedance/deer-flow/pull/9740#discussion_r5046407304)
-- 本仓库的[探索过程与最小图](../explorations/pending-tool-results/README.md)、[方案取舍](../explorations/pending-tool-results/decision.md)、[原始 Gateway 六组对照](../explorations/pending-tool-results/experiments/README.md)
+- 本仓库的[探索过程与最小图](../explorations/pending-tool-results/README.md)、[方案取舍](../explorations/pending-tool-results/README.md#方案取舍)、[原始 Gateway 六组对照](../explorations/pending-tool-results/experiments/README.md)
 - 前置知识：[LangGraph 执行机制](../knowledge/langgraph/execution.md)、[Checkpoint 与 Writes](../knowledge/persistence/checkpoint.md)、[四张表](../knowledge/persistence/data-model.md)。

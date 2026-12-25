@@ -29,4 +29,4 @@ def review(state):
 
 一个问题有三种不同的证据。图里的中断说明程序停在哪儿，Run 说明等待能否被消费，审批表可查已经作出的决定。它们可以在不同时间提交。这就解释了为什么接口已经读到中断时，立即批准仍可能返回 409。
 
-[用户点批准之后](lifecycle.md) · [时间窗口实验](../../explorations/approval-recovery/stranded-approval.md)
+[用户点批准之后](lifecycle.md) · [时间窗口实验](../../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞)

@@ -4,10 +4,10 @@
 
 | 编号 | 问题 | 状态 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|
-| P1 | 已写文件却报告未执行 | 待推进 | after 已复现 | 区分普通拒绝、before、after 消息 | [证据](../explorations/approval-recovery/uncertain-execution.md) |
+| P1 | 已写文件却报告未执行 | 待推进 | after 已复现 | 区分普通拒绝、before、after 消息 | [证据](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
 | P2 | Reject 覆盖 Approve | 待推进 | 表中已观察 | 查独立事件能否复原决策历史 | [审批](../explorations/approval-recovery/README.md) |
-| P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | 接口复现，UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/stranded-approval.md) |
-| P6 | 消费等待与图进度不同步 | 研究中 | 已定位 admit/consume 差异 | 核对上游并复跑三组对照 | [下一步](../explorations/approval-recovery/NEXT.md) |
+| P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | 接口复现，UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
+| P6 | 消费等待与图进度不同步 | 研究中 | 已定位 admit/consume 差异 | 核对上游并复跑三组对照 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
 | P7 | 多工具审批部分完成后崩溃 | 待探索 | 假设 | 两项审批分别记决定、执行次数和外部回执 | [审批](../explorations/approval-recovery/README.md) |
 | P8 | 会话授权跨异常恢复 | 待探索 | 未验证 | 同一授权范围与变更参数各试一次 | [审批](../explorations/approval-recovery/README.md) |
 | P9 | 编辑参数后批准再崩溃 | 待探索 | 未验证 | 比较原参数、授权参数、实际调用和恢复记录 | [审批](../explorations/approval-recovery/README.md) |

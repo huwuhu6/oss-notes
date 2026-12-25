@@ -1,18 +1,15 @@
-# 读得回来，为什么一追问就丢？
+# P11｜普通追问丢失已持久化工具结果
 
-> 完整的发现、修复、两轮 Review 与验证过程已整理为 [DeerFlow PR #9740 案例文章](../../case-studies/persisted-tool-results-lost-on-followup.md)。本页保留原始探索记录与实验入口。
+已结束：[Issue #9738](https://github.com/bytedance/deer-flow/issues/9738)、[PR #9740](https://github.com/bytedance/deer-flow/pull/9740)，2026-12-24 UTC 合并，60b78525b50067bb487eea7f1b8be258e4980c8a。基线 6472fc7。[完整案例](../../case-studies/persisted-tool-results-lost-on-followup.md)。
 
-**P11 · 已合并（2026-12-24 UTC） · 已提交 [Issue #9738](https://github.com/bytedance/deer-flow/issues/9738) 和 [PR #9740](https://github.com/bytedance/deer-flow/pull/9740)。** 以下讲原版行为。想先理解存档结构，读[快照、任务写入与查询](../../knowledge/persistence/checkpoint.md)。
+## 证据与机制
 
-## 1. 把崩溃往后挪一步
+CP27 含模型发出的四个工具调用，A/B/C/D 的结果还在关联写入里。P11 是我们对这项实验的编号。
 
-一开始追的是文件已写却没有回执。我们让 C 再往下跑，等工具结果也写入 SQLite，赶在下一份快照提交之前退出。重启后 GET 返回四条成功消息。照最初的判断，问题应该到此为止。
+把人工审批完全关掉也能复现。最关键的一次对照是文件里已经有 ok，四份结果写入也都存在，GET 也能读到。收到普通新消息后，模型却认为四个工具全部中断。
 
-用户再问一句“刚才怎么样了”，模拟模型入口却读到四条中断消息。随后 GET 里原先的成功结果也消失了。关掉审批，只留一个写工具依旧复现。把退出点推迟到下一快照提交后，异常消失。于是查找范围从审批决定缩到了新输入怎样继承图状态。
-
-## 2. 同一份历史有三种样子
-
-下面用旧实验的逻辑编号表示消息顺序。S 为系统消息，H 为用户，AI 为一次返回四个调用的回复，H2 为追问。
+- 原版从已提交的 CP27 继续处理普通新输入，没把之前的待合并结果一起带进去。新分支上的消息变成 AI 调用后直接跟 Human 追问。
+- DanglingToolCallMiddleware 在组装模型输入时发现缺失配对，补入带原 tool_call_id 的错误 ToolMessage，内容为 `[Tool call was interrupted and did not return a result.]`。连续三次追问都看见它，GET 却没有真实结果。不能把临时补齐等同于持久修复。
 
 | 位置 | 内容 |
 |---|---|
@@ -24,11 +21,9 @@
 | 发往模型 | S、H、AI、四条临时占位、H2 |
 | 回答之后 | S、H、AI、H2、新回答 |
 
-此处 CP28 是普通新输入产生的快照。沿原图正常完成时，同一编号代表另一条路径的下一份快照。不能把两条路径拼成一条时间线。真实结果仍在旧写入里。[占位处理](history.md)只改模型请求。连续追问三次，均看到同样的问题。
+此处 CP28 是普通新输入产生的快照。沿原图正常完成时，同一编号代表另一条路径的下一份快照。不能把两条路径拼成一条时间线。真实结果仍在旧写入里。占位处理只改模型请求。连续追问三次，均看到同样的问题。
 
-## 3. 最小图推翻了最省事的修复
-
-脱离 DeerFlow，把四个任务改为往列表追加字母，复制同一份故障数据库走三条路径。表里省略开头的 first，H2 代表 followup。
+## 方案取舍
 
 | 输入方式 | 四项都写入 | 只有 A、B、D 写入 | 缺少 C 时新执行 |
 |---|---|---|---|
@@ -38,12 +33,21 @@
 
 只测完整批次，第二种很像答案。少一条结果后，这个办法会把 C 跑起来。第三种还改变了顺序。最小图用列表追加验证调度，不把这个顺序直接推广到所有消息合并器。见[原始六行结果](minimal/graph.jsonl)和[独立脚本](minimal/minimal.py)。在干净的 Python 3.12 环境中进入 minimal，安装 requirements.txt 后执行 `python minimal.py`。实验会主动退出子进程。
 
-## 4. 把恢复数据和继续工作分开
+| 路径 | 能否恢复真实内容 | 代价与风险 |
+|---|---|---|
+| 只改缺失结果的占位文案 | 不能 | 改动小，但模型仍拿不到已有结果 |
+| 自动继续原工具步骤 | 可能 | 可能执行未完成的任务，普通消息被赋予恢复操作的意义 |
+| 复用回滚快照并选择末批工具结果 | 对既可见又有写入支持的结果可以 | 需要按批次和调用 ID 筛选，防止把旧结果带回 |
 
-我们需要拿回已经知道的结果，同时不把普通追问变成继续执行指令。Worker 原本就为回滚读取了当前视图和关联写入。补丁只挑末批中两边都能核实的真实结果，按顺序放到 H2 前。不把真实 error 当成缺失，也不替未完成的 C 伪造成功。
+## 选择与限度
 
-[方案取舍与范围](decision.md) · [六组 Gateway 复现、修复前后日志和回归测试](experiments/README.md) · [返回原来的审批探索](../approval-recovery/README.md)
+选第三项。只在当前会话头的普通用户输入上处理，按原顺序将结果放到追问前。跳过历史重放、编辑重跑及审批恢复。保留真实的失败结果，遇到无法可靠配对的批次不猜测。无需新增数据库读取。
 
-## 最终状态与证据
+没有解决审批等待丢失、外部副作用不确定或已损坏的历史。若框架改变新输入合并语义、出现结果重复，或工具输出不再位于末尾，应先重跑 [对照实验](experiments/README.md)，再决定是否移除或替换这段逻辑。
 
-[PR #9740](https://github.com/bytedance/deer-flow/pull/9740) 已合并，合并提交 60b78525b50067bb487eea7f1b8be258e4980c8a。独立贡献基线 6472fc7，首版补丁 [6a6d0da](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)，后续 Review 与最终验证见 [案例文章](../../case-studies/persisted-tool-results-lost-on-followup.md)。原审批矩阵的版本和证据见 [来源专题](../approval-recovery/README.md#源码与证据定位)。本修复不解决审批阻塞或执行结果未知。
+## 最终补丁与验证
+
+- 首版 [6a6d0da](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)：复用回滚快照，筛选末批真实 ToolMessage，缺失 C 仍走旧占位。
+- Review 后 [14e0a04](https://github.com/huwuhu6/deer-flow/commit/14e0a04c407983d906e820b9015127eeaccfe2df)：调用 ID 映射 task ID，恢复同任务可写 companion channels 的已物化值，reducer 字段用 Overwrite；逐条 convert_to_messages 兼容 Full 原始 dict 和 Delta ToolMessage，异常条目跳过、重复 ID 放弃猜测。
+- 1186 focused tests passed，87 skipped；非完整后端套件。Review、真实图回归和限制见案例。
+- [Gateway 六组对照及复现](experiments/README.md)；[原审批矩阵](../approval-recovery/README.md#源码与证据定位)。不解决审批阻塞、未知外部副作用或旧损坏历史。
