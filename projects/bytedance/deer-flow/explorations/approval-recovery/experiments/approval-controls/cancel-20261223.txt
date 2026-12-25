@@ -1,0 +1,3 @@
+E           deerflow.runtime.checkpoint_mode.CheckpointModeReconfigurationError: checkpoint_channel_mode is restart-required and cannot change in a running process
+1 failed, 1 passed, 3 warnings in 6.54s
+1 passed, 1 deselected, 3 warnings in 4.92s

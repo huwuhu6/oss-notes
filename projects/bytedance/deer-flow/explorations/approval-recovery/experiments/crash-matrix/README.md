@@ -52,3 +52,11 @@ run.py 使用临时目录，子进程通过 os._exit(77) 模拟突然退出，�
 ## 进一步定位
 
 检查 LangGraph 的 pregel/_loop.py 中 _first 对普通新输入与恢复输入的不同处理，以及 DeerFlow 的 DanglingToolCallMiddleware。前者是调查入口，后者为缺少返回值的调用生成占位消息。不能仅靠更改占位消息修复历史缺失。此处是原始实验记录。后续结果丢失问题已提交 [PR #9740](https://github.com/bytedance/deer-flow/pull/9740)。
+
+## 两次基线的覆盖范围
+
+[6472fc7 的复测](recheck-6472fc7.jsonl)仅含 pause、admit、consume、before、after、live，各有 full / delta。执行 `python3 verify.py recheck-6472fc7.jsonl` 按场景键逐项比较 [64c63b1 的记录](results.json)，12 条完整轨迹一致。其余 9 个场景只在首轮 30 组中记录。不要把两个版本加成 42 个不同场景。
+
+复测时若只取 P6 三组，用 `python run.py upstream pause admit consume --storage both --jobs 2 > p6.jsonl`。verify.py 要求这六条键齐全，另有键也会比较。匹配表示复现旧行为。若要判断审批后的动作是否生效，继续读 terminal、finalDB、file_bytes 和工具进入次数。
+
+原表 single、natural、writes、advance 的追问异常与反例，后续见[关闭审批后的独立验证](../../../pending-tool-results/experiments/gateway/README.md)。审批故障的历史结论不随 #9740 合并而改变。

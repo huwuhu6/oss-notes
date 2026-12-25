@@ -1,0 +1,39 @@
+[revred]
+E   AssertionError: assert {} == {'demo.png': ... 'image/png'}}
+4 failed, 11 deselected in 3.08s
+[revgreen]
+4 passed, 11 deselected in 2.65s
+[imageprobe-red.log]
+E   AssertionError: [{'text': 'No images have been viewed.', 'type': 'text'}]
+E   assert [] == ['data:image/...RU5ErkJggg==']
+4 failed, 11 deselected in 3.24s
+[imageprobe.log]
+4 passed, 11 deselected in 2.83s
+[more-red]
+full True ['/mnt/user-data/outputs/old.txt'] [] ['active_c']
+Fdelta True ['/mnt/user-data/outputs/old.txt'] [] ['active_c']
+Ffull False ['/mnt/user-data/outputs/old.txt'] [] ['active_c']
+Fdelta False ['/mnt/user-data/outputs/old.txt'] [] ['active_c']
+E   AssertionError: assert (['/mnt/user-...n_id': 'old'}) == (['/mnt/user-...n_id': 'old'})
+4 failed in 2.89s
+[more-green]
+full True ['/mnt/user-data/outputs/old.txt', '/mnt/user-data/outputs/x.txt', '/mnt/user-data/outputs/y.txt'] ['mcp_a'] ['active_c']
+.delta True ['/mnt/user-data/outputs/old.txt', '/mnt/user-data/outputs/x.txt', '/mnt/user-data/outputs/y.txt'] ['mcp_a'] ['active_c']
+.full False ['/mnt/user-data/outputs/old.txt', '/mnt/user-data/outputs/x.txt', '/mnt/user-data/outputs/y.txt'] ['mcp_a'] ['active_c']
+.delta False ['/mnt/user-data/outputs/old.txt', '/mnt/user-data/outputs/x.txt', '/mnt/user-data/outputs/y.txt'] ['mcp_a'] ['active_c']
+4 passed in 2.60s
+[p2red]
+RAW full False False [('messages', 'ToolMessage'), ('messages', 'ToolMessage')]
+.RAW delta False False [('messages', 'ToolMessage'), ('messages', 'ToolMessage')]
+.RAW full True False [('messages', 'ToolMessage')]
+.RAW delta True False [('messages', 'ToolMessage')]
+.RAW full False True [('messages', 'dict'), ('messages', 'dict')]
+FRAW delta False True [('messages', 'ToolMessage'), ('messages', 'ToolMessage')]
+.RAW full True True [('messages', 'dict')]
+FRAW delta True True [('messages', 'ToolMessage')]
+E   AssertionError: assert ['batch', 'question'] == ['batch', 're...', 'question']
+FAILED tests/test_run_worker_delta_resume.py::test_fresh_input_preserves_completed_tool_writes_without_restarting_tools[True-False-full-_FullTools]
+FAILED tests/test_run_worker_delta_resume.py::test_fresh_input_preserves_completed_tool_writes_without_restarting_tools[True-True-full-_FullTools]
+2 failed, 6 passed, 11 deselected in 4.28s
+[p2focus]
+1186 passed, 87 skipped, 1 warning in 101.60s (0:01:41)

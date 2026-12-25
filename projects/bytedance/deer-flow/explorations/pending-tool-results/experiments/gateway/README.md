@@ -2,7 +2,7 @@
 
 [Issue #9738](https://github.com/bytedance/deer-flow/issues/9738) · [PR #9740](https://github.com/bytedance/deer-flow/pull/9740) · [提交 6a6d0da](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)
 
-验证版本为 6472fc7ce1ae18e720fa5574d8a477570821ec69，修复分支为 huwuhu6/deer-flow 的 fix/preserve-pending-tool-results。对照日志 [before.txt](before.txt) 和 [after.txt](after.txt) 分别来自此基线和应用同一补丁的基线。原始 PR 状态是已提交，实时 Review 和 CI 以链接为准。
+验证版本为 6472fc7ce1ae18e720fa5574d8a477570821ec69，修复分支为 huwuhu6/deer-flow 的 fix/preserve-pending-tool-results。对照日志 [before.txt](before.txt) 和 [after.txt](after.txt) 分别来自此基线和应用同一补丁的基线。这两份日志均早于 Review。PR 后续修订并合并，最终验证单列在 [Review 实验](../review/README.md)。
 
 ## 重跑
 
@@ -32,4 +32,4 @@ python check.py "$lab/before.txt" "$lab/after.txt"
 
 每组追问三次。未见工具重复进入。禁用了人工审批，日志中 call_hitl_1 是测试工具 C 的固定 ID。脚本使用真实 Gateway TestClient 和本地工具，模型只按脚本返回下一步。它验证模型收到的输入，不能证明真实模型下一次会不会主动重试。
 
-新增回归用例在 backend/tests/test_run_worker_delta_resume.py，搜索 test_fresh_input_preserves_completed_tool_writes_without_restarting_tools。两种模式 × 部分/全部写入。补丁版 624 项相关测试通过，Ruff 通过。完整后端测试未完成，另有 4 个代理证书信任测试在原版和修复版均失败。PR 里有正式说明。更早基于 24c0139 的打包版本仅作历史备份。
+首版回归用例在 backend/tests/test_run_worker_delta_resume.py，搜索 test_fresh_input_preserves_completed_tool_writes_without_restarting_tools。两种模式 × 部分/全部写入。补丁版 624 项相关测试通过，Ruff 通过。完整后端测试未完成，另有 4 个代理证书信任测试在原版和修复版均失败。PR 里有正式说明。更早基于 24c0139 的打包版本仅作历史备份。

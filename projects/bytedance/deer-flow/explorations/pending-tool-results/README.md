@@ -1,10 +1,10 @@
 # P11｜普通追问丢失已持久化工具结果
 
-已结束：[Issue #9738](https://github.com/bytedance/deer-flow/issues/9738)、[PR #9740](https://github.com/bytedance/deer-flow/pull/9740)，2026-12-24 UTC 合并，60b78525b50067bb487eea7f1b8be258e4980c8a。基线 6472fc7。[完整案例](../../case-studies/persisted-tool-results-lost-on-followup.md)。
+已结束：[Issue #9738](https://github.com/bytedance/deer-flow/issues/9738)、[PR #9740](https://github.com/bytedance/deer-flow/pull/9740)，北京时间 2026-12-25 06:46 合并至 [60b7852](https://github.com/bytedance/deer-flow/commit/60b78525b50067bb487eea7f1b8be258e4980c8a)。基线 6472fc7。[完整案例](../../case-studies/persisted-tool-results-lost-on-followup.md)。
 
 ## 证据与机制
 
-CP27 含模型发出的四个工具调用，A/B/C/D 的结果还在关联写入里。P11 是我们对这项实验的编号。
+下表用 CP27、CP28、CP29 代称相邻快照，S/H/AI 分别为系统、用户和助手消息。完整批次中 CP27 含四个工具调用，A/B/C/D 的结果还在关联写入里。P11 是我们对这项实验的编号。
 
 把人工审批完全关掉也能复现。最关键的一次对照是文件里已经有 ok，四份结果写入也都存在，GET 也能读到。收到普通新消息后，模型却认为四个工具全部中断。
 
@@ -48,6 +48,7 @@ CP27 含模型发出的四个工具调用，A/B/C/D 的结果还在关联写入�
 ## 最终补丁与验证
 
 - 首版 [6a6d0da](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)：复用回滚快照，筛选末批真实 ToolMessage，缺失 C 仍走旧占位。
-- Review 后 [14e0a04](https://github.com/huwuhu6/deer-flow/commit/14e0a04c407983d906e820b9015127eeaccfe2df)：调用 ID 映射 task ID，恢复同任务可写 companion channels 的已物化值，reducer 字段用 Overwrite；逐条 convert_to_messages 兼容 Full 原始 dict 和 Delta ToolMessage，异常条目跳过、重复 ID 放弃猜测。
-- 1186 focused tests passed，87 skipped；非完整后端套件。Review、真实图回归和限制见案例。
-- [Gateway 六组对照及复现](experiments/gateway/README.md)；[原审批矩阵](../approval-recovery/README.md#源码与证据定位)。不解决审批阻塞、未知外部副作用或旧损坏历史。
+- [Codex 的 P1](https://github.com/bytedance/deer-flow/pull/9740#discussion_r5046041516) 指出图片回执恢复了，viewed_images 却丢失。[维护者的 P2](https://github.com/bytedance/deer-flow/pull/9740#discussion_r5046407304) 发现 Full 下字典回执本身就没被识别。两处一起修于 [14e0a04](https://github.com/huwuhu6/deer-flow/commit/14e0a04c407983d906e820b9015127eeaccfe2df)。这里的 P1/P2 与审批看板编号无关。
+- [最终实现](https://github.com/bytedance/deer-flow/blob/60b78525b50067bb487eea7f1b8be258e4980c8a/backend/packages/harness/deerflow/runtime/runs/worker.py#L3646-L3697)：逐条 convert_to_messages，跳过转换失败的值。由 tool_call_id 找到写入任务，再从同 task_id 取可写字段名。只保留末批在当前视图可见的回执，重复 ID 时放弃匹配。LangGraph 1.2.14 在保存 DeltaChannel 前调用 ensure_message_ids，列表中的已知消息字典可能已被转成对象，Full 不保证这一步。
+- 取的是字段合并后的值，同字段多任务写入时并不分离每个任务的贡献。Reducer 字段用 Overwrite，避免把历史再次追加。新输入显式提供的非消息字段优先，回执按视图顺序放在用户消息之前。保留已有 error 回执，不把没有回执的任务当作已完成。
+- [首版 Gateway](experiments/gateway/README.md)验证普通追问；[Review 回归与真实工具探针](experiments/review/README.md)验证字典、畸形条目、图片载荷、文件去重和跨轮过滤。1186 通过、87 跳过是最终定向套件，不能与首版 624 相加。

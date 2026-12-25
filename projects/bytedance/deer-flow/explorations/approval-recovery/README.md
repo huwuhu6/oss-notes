@@ -6,6 +6,8 @@
 
 MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../response-history/README.md) → 审批恢复与幂等性。历史选题抽样：50 个未分配 bug，37 个 active-pr、8 个相关 PR、5 个开发者跟进；不是贡献成功率。[并行工具](../../knowledge/agent/tool-execution.md) 实验推翻第三项等待阻塞第四项的预期；正常跨进程批准未重放 A/B/D，C 只写一次，遂注入崩溃。
 
+[早期对照与调用记录](experiments/approval-controls/README.md)分开保存了正常单项/混合审批、等待中取消和直接图调用。直接图的 C 标记有两条，无法从计数还原恢复命令。以下 Gateway 结论只适用于对应注入点与请求序列。
+
 ## P1-P2：执行结果未知
 
 重启后，拒绝残留审批。先把容易干扰判断的再次批准步骤拿掉。[单工具复现](experiments/single-tool/README.md)直接拒绝，[四工具矩阵](experiments/crash-matrix/matrix.csv)则在拒绝前还尝试了新消息和批准。
@@ -26,7 +28,7 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 - 注入：C 追加 ok；before 在修改前退出，after 在 fsync 后、返回图之前退出。进入函数次数不证明副作用。
 - 机制：Gateway 无等待 Run 时允许符合条件的全拒绝清理；中间件沿普通拒绝路径生成确定未执行消息。after 反证该语义。可见决定 approve→reject，不证明全部审计历史丢失。
 - 候选：区分普通拒绝与恢复清理，后者表达结果未知、可能生效、先核对且不自动重试；UNKNOWN 不是已确定的数据库枚举。授权快照不能原子提交外部效果；幂等键/外部回执须实际验证。
-- 验收：普通拒绝、before、after 三组；检查独立审计事件。未观察到重复写入或真实模型重试。[审批原理](../../knowledge/approval/lifecycle.md)。
+- 验收：普通拒绝、before、after 三组；检查独立审计事件。这组 Gateway 记录没有重复写入，模拟模型不验证真实重试。[审批原理](../../knowledge/approval/lifecycle.md)。
 
 ## P3-P6-P10：审批阻塞
 
@@ -38,11 +40,17 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 ## P6 最小对照
 
-| 注入点 | 退出时的 Run | 恢复后先发消息、再批准 |
-|---|---|---|
-| pause | R1 waiting_for_input | 409 → 200 |
-| admit | R1 waiting_for_input，R2 pending | 409 → 200 |
-| consume | R1 success，R2 pending | 409 → 409，随后全拒绝 200，追问 200 |
+R1 是原工具批次所在的 Run，R2 是收到批准请求后新建的恢复 Run。以 C 为唯一审批工具。对照先读 [probe.py](experiments/crash-matrix/probe.py) 的 consume 包装函数：admit 在调用 mark_approval_answered 前退出，consume 在它成功返回后退出。两者都已经创建 R2。
+
+| 注入点 | 退出时 R1 / R2 | 重启清理后 R1 / R2 | 新消息 → 批准 | 最终文件 |
+|---|---|---|---|---|
+| pause | waiting_for_input / 无 | waiting_for_input / 无 | 409 → 200 | 2 字节 |
+| admit | waiting_for_input / pending | waiting_for_input / error (orphan_recovered) | 409 → 200 | 2 字节 |
+| consume | success / pending | success / error (orphan_recovered) | 409 → 409，再全拒绝 200，追问 200 | 0 字节 |
+
+两组重启后 R2 都已被清理，差别在 R1 是否仍可消费。consume 的 GET 仍为 interrupted，A/B/D 成功，写入里有 __interrupt__。新消息因 approval_pending 被拒，批准却返回 no_pending_approval。拒绝清理后 C 为 error。HTTP 200 只表示请求受理，另查 terminal。审批表摘要 C 过滤了 allow，空列表不能证明没有审批请求。
+
+关键反例：before 与 after 在重启时同样缺少可消费的 R1，R2 都已变为 error/orphan_recovered，但 C 的实际文件分别是 0 和 2 字节。两者的决定均已记录 approve，consume 则没有这个决定。只看 Run 终态、图中断或 409 不能断定可以重试。生产代码能否证明未开始仍待核实。
 
 固定基线为 6472fc7ce1ae18e720fa5574d8a477570821ec69。复测结果在 [recheck-6472fc7.jsonl](experiments/crash-matrix/recheck-6472fc7.jsonl)。[原始矩阵](experiments/crash-matrix/matrix.csv) 和 [首次轨迹](experiments/crash-matrix/results.json) 的版本是 64c63b1，见 [实验说明](experiments/crash-matrix/README.md)。
 
@@ -70,7 +78,7 @@ python verify.py "$lab/next.jsonl"
 
 ## 其他边界
 
-P7–P9、T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
+P7 有正常混合审批对照，尚未验证多项审批部分执行时崩溃。P8–P9、T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
 
 ## 源码与证据定位
 
