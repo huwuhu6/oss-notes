@@ -64,7 +64,7 @@
 
 **为什么调度需要版本号？**
 
-如果只有 A → B，执行完 A 后查边关系表就能找到 B。但在并行、汇合和循环中，调度器还需要知道哪些输入发生了新变化。LangGraph 用 Channel 统一表达业务数据和调度信号。
+如果只有 X → Y，执行完 X 后查边关系表就能找到 Y。但在并行、汇合和循环中，调度器还需要知道哪些输入发生了新变化。LangGraph 用 Channel 统一表达业务数据和调度信号。
 
 假设图中有两个节点 X → Y（与前面的四个工具 Task 无关）。编译 `add_edge("X", "Y")` 后，X 向 `branch:to:Y` 写入信号，Y 以该 Channel 为触发条件。
 
@@ -78,7 +78,7 @@
 
 **两次写入的值相同，但版本不同。**
 
-调度器据此识别新更新，并结合 Channel 可用性决定是否调度 B。**Checkpoint 保存这些版本信息，才能在重启后继续调度。**
+调度器据此识别新更新，并结合 Channel 可用性决定是否调度 Y。**Checkpoint 保存这些版本信息，才能在重启后继续调度。**
 
 Checkpointer 还保存 thread_id、父 Checkpoint ID 和 step 等关联信息。上面的 JSON 省略了内部调度字段，仅用于展示结构。
 
@@ -117,7 +117,7 @@ Checkpointer 还保存 thread_id、父 Checkpoint ID 和 step 等关联信息。
 
 ### 第一阶段：A、B、D 完成，C 等待审批
 
-CP27 已经保存，调度器创建四个 Task。刚开始时，每个 Task 的 writes 都为空，当前 Checkpoint 的`checkpoint_pending_writes`也为空。
+CP27 已经保存，调度器创建四个 Task。刚开始时，每个 Task 的 writes 都为空，当前 Checkpoint 的 `checkpoint_pending_writes` 也为空。
 
 假设 A 最先执行完毕，它产生一条 messages 写入：
 
@@ -125,7 +125,7 @@ CP27 已经保存，调度器创建四个 Task。刚开始时，每个 Task 的 
 # Task A 自己的写入
 task_A.writes = [("messages", msg_A)]
 
-# loop 维护的`checkpoint_pending_writes`
+# loop 维护的 checkpoint_pending_writes
 checkpoint_pending_writes = [
     ("A", "messages", msg_A)
 ]
@@ -152,7 +152,7 @@ def put_writes(self, task_id, writes):
     # 省略过滤、特殊任务和异步提交逻辑
 ```
 
-**正常执行时，`put_writes()` 更新`checkpoint_pending_writes`，并触发数据库写入。**
+**正常执行时，`put_writes()` 更新 `checkpoint_pending_writes`，并触发数据库写入。**
 
 等 B、D 完成，C 触发 interrupt，三个位置的逻辑内容如下（不是运行时对象的逐字 dump）：
 
@@ -162,13 +162,13 @@ def put_writes(self, task_id, writes):
 | checkpoint_pending_writes | (A, messages, msg_A)、(B, messages, msg_B)、(D, messages, msg_D)、(C, __interrupt__, request) |
 | 数据库 writes | 上述记录关联 CP27，另有审批准备子任务记录 |
 
-C 尚未完成，不能推进到 CP28。此时 `_pending_interrupts()` 读取`checkpoint_pending_writes`，通过 `read_task_statuses()` 找出仍待回答的 interrupt ID。
+C 尚未完成，不能推进到 CP28。此时 `_pending_interrupts()` 读取 `checkpoint_pending_writes`，通过 `read_task_statuses()` 找出仍待回答的 interrupt ID。
 
 ### 第二阶段：新 Run 恢复 C
 
-原 Run 已结束，假设进程也重启了。原来的 Task 对象和`checkpoint_pending_writes`都不再存在，数据库记录仍然保留。
+原 Run 已结束，假设进程也重启了。原来的 Task 对象和 `checkpoint_pending_writes` 都不再存在，数据库记录仍然保留。
 
-用户批准 C 后，新 Run 加载 CP27 和它的 Pending Writes。这里才是`checkpoint_pending_writes`在恢复中的关键用途：
+用户批准 C 后，新 Run 加载 CP27 和它的 Pending Writes。这里才是 `checkpoint_pending_writes` 在恢复中的关键用途：
 
 ```python
 self.checkpoint_pending_writes = saved.pending_writes
@@ -183,7 +183,7 @@ self.tasks = prepare_next_tasks(
 self._reapply_writes_to_succeeded_nodes(self.tasks)
 ```
 
-prepare_next_tasks 根据 Checkpoint 和相关写入准备任务。随后 _reapply_writes_to_succeeded_nodes 读取`checkpoint_pending_writes`，把已完成任务的输出恢复到各自的 Task.writes：
+prepare_next_tasks 根据 Checkpoint 和相关写入准备任务。随后 _reapply_writes_to_succeeded_nodes 读取 `checkpoint_pending_writes`，把已完成任务的输出恢复到各自的 Task.writes：
 
 ```python
 writes = (
@@ -203,13 +203,13 @@ for tid, status in read_task_statuses(writes).items():
 | C | 未完成，尚无工具结果 | 恢复执行 |
 | D | messages: msg_D | 复用结果 |
 
-**`checkpoint_pending_writes`的核心用途之一：将数据库中的写入恢复到对应的 Task.writes。** 此次加载不改变数据库。
+**`checkpoint_pending_writes` 的核心用途之一：将数据库中的写入恢复到对应的 Task.writes。** 此次加载不改变数据库。
 
-为什么需要`checkpoint_pending_writes`？除了恢复任务结果，任务准备、中断判断、动态任务创建也需要读取当前阶段的写入。统一维护一份内存记录，就不必让这些逻辑分别查询数据库。
+为什么需要 `checkpoint_pending_writes`？除了恢复任务结果，任务准备、中断判断、动态任务创建也需要读取当前阶段的写入。统一维护一份内存记录，就不必让这些逻辑分别查询数据库。
 
 ### 第三阶段：C 完成，生成 CP28
 
-C 执行成功后，产生 `__resume__` 和 ToolMessage。此时 `put_writes()` 会替换`checkpoint_pending_writes`中 C 的旧写入，而实验数据库仍保留原来的 `__interrupt__`，并新增恢复与工具结果记录。
+C 执行成功后，产生 `__resume__` 和 ToolMessage。此时 `put_writes()` 会替换 `checkpoint_pending_writes` 中 C 的旧写入，而实验数据库仍保留原来的 `__interrupt__`，并新增恢复与工具结果记录。
 
 **`checkpoint_pending_writes` 中 C 的旧写入已被替换，而数据库仍保留 C 的中断记录。**
 
