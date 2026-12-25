@@ -2,7 +2,7 @@
 
 > 完整的发现、修复、两轮 Review 与验证过程已整理为 [DeerFlow PR #9740 案例文章](../../case-studies/persisted-tool-results-lost-on-followup.md)。本页保留原始探索记录与实验入口。
 
-**P11 · 已提交 [Issue #9738](https://github.com/bytedance/deer-flow/issues/9738) 和 [PR #9740](https://github.com/bytedance/deer-flow/pull/9740)。** 以下讲原版行为。想先理解存档结构，读[快照、任务写入与查询](../../knowledge/persistence/checkpoint.md)。
+**P11 · 已合并（2026-12-24 UTC） · 已提交 [Issue #9738](https://github.com/bytedance/deer-flow/issues/9738) 和 [PR #9740](https://github.com/bytedance/deer-flow/pull/9740)。** 以下讲原版行为。想先理解存档结构，读[快照、任务写入与查询](../../knowledge/persistence/checkpoint.md)。
 
 ## 1. 把崩溃往后挪一步
 
@@ -43,3 +43,7 @@
 我们需要拿回已经知道的结果，同时不把普通追问变成继续执行指令。Worker 原本就为回滚读取了当前视图和关联写入。补丁只挑末批中两边都能核实的真实结果，按顺序放到 H2 前。不把真实 error 当成缺失，也不替未完成的 C 伪造成功。
 
 [方案取舍与范围](decision.md) · [六组 Gateway 复现、修复前后日志和回归测试](experiments/README.md) · [返回原来的审批探索](../approval-recovery/README.md)
+
+## 最终状态与证据
+
+[PR #9740](https://github.com/bytedance/deer-flow/pull/9740) 已合并，合并提交 60b78525b50067bb487eea7f1b8be258e4980c8a。独立贡献基线 6472fc7，首版补丁 [6a6d0da](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)，后续 Review 与最终验证见 [案例文章](../../case-studies/persisted-tool-results-lost-on-followup.md)。原审批矩阵的版本和证据见 [来源专题](../approval-recovery/README.md#源码与证据定位)。本修复不解决审批阻塞或执行结果未知。
