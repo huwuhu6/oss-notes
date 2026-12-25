@@ -13,7 +13,7 @@ A/B/D 已完成，C 等待审批。R1 是触发等待的 Run，R2 是提交决�
 
 **有 interrupt 和 resume 就能判断待审批吗？** 只适合作为检查线索。Gateway 会看当前快照任务、已知任务写入、必要时的历史与 Run 记录。历史回退代码在看到较新的 resume 时会停止寻找旧暂停。处理多任务、分支或多个审批时，不能统计整张 writes 表中标记的个数来做判断。旧 interrupt 留在表里本身很正常。
 
-[项目索引](../../README.md) · [术语](../../glossary.md) · [源码定位](../../workspace/sources.md)
+[项目索引](../../README.md) · [术语](../../glossary.md) · [源码定位](../../explorations/approval-recovery/README.md#源码与证据定位)
 
 ## 在数据库前停三次
 
