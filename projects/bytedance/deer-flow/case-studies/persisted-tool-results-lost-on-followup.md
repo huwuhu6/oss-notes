@@ -265,15 +265,17 @@ Worker 形成的输入可以简化为：
 
 与 CP27 合并后，消息历史中仍保留原来的 System、Human、AI 工具批次。图片中间件随后读取恢复好的 `viewed_images`，在**构造模型请求时**载入图片数据；不会把图片的 Base64 内容永久当作普通 State 消息存起来。新输入中用户明确提供的其他非消息字段优先于恢复值。
 
-### 补充：工具返回 `Command(update=...)` 后，State 立刻更新了吗？
+### 补充：`Command(update=...)` 中的 update 到底做了什么？
 
-这段代码里的 `update` 是**工具提交更新内容**，不等于“这个 Task 一完成，就通过 Reducer 提交整个 Super-step 的新 State”。
+回到前面 `view_image` 返回的 `Command(update={...})`：这里的 `update` 用来告诉 LangGraph，这个工具希望修改哪些 State 字段、分别提供什么值。例如 A 提供一条 ToolMessage 和新的图片信息，LangGraph 将它们分别作为 `messages` 和 `viewed_images` 的写入记录。
+
+那么 A 一完成，是不是就会调用 Reducer，把这两份数据合并进正式 State？**不会立即提交新的 State。** 我们把工具完成、整个 Super-step 完成和中途查询分开看：
 
 - **A 执行完成时**：产生 `messages`、`viewed_images` 等 Channel 的 Writes；这些 Writes 可以先持久化为 Pending Writes。CP27 仍然是最后提交的 Checkpoint。
 - **整个 Super-step 完成时**：LangGraph 汇总各 Task 的写入，按各 Channel 的规则合并 State，再保存下一份 Checkpoint。
 - **中途查询 `aget_state()`**：可以读取 CP27 与已落盘 Writes，**临时还原**包含 A 结果的 State；查询本身不会提交 CP28。
 
-这就解释了本次 Bug 的关键反差：**任务结果可以已经落盘，查询也可以看到它，却仍然尚未进入下一份已提交的 Checkpoint。**
+因此，即使 C 还没有完成，查询也能看到 A 的消息和图片信息：`aget_state()` 在读取时临时合并了已完成任务的写入，而不是因为 A 完成时就已经提交了 CP28。**工具提交更新内容、整个 Super-step 合并 State、查询时临时合并 State，是三个不同的操作。**
 
 Codex 指出的修复又经过三类真实工具的针对性验证：
 
@@ -319,25 +321,42 @@ if isinstance(message, ToolMessage):
 
 **在 T3，Full 和 Delta 对这份消息写入的保存处理不同**：本次测试的 Full 路径保留字典表示；DeltaChannel 的保存逻辑会通过 `ensure_message_ids()` 将其中的消息字典规范化为 ToolMessage。
 
+这就导致了一个问题：T6 重启后，同样是 A 已经完成的结果，Full 和 Delta 读出来的类型却不同。原来的恢复代码只认 `ToolMessage`，所以 Full 下的字典结果会被跳过，而 Delta 下的结果能被正常识别。
+
+假设只有 A 已完成，下面用同一份工具结果对照两种模式（教学简写）：
+
+| T6 恢复过程 | Full | Delta |
+|---|---|---|
+| 从 Pending Writes 读出的消息 | `{"role": "tool", "content": "ok", "tool_call_id": "A"}` | `ToolMessage(content="ok", tool_call_id="A")` |
+| `isinstance(message, ToolMessage)` | False | True |
+| 建立的 pending 映射 | `{}` | `{"A": "task_A"}` |
+| A 的真实结果 | 未恢复 | 正常恢复 |
+| 模型收到的 A 回复 | 中断占位消息 | 真实结果 ok |
+
+**修复前的完整路径：**
+
 ```mermaid
 flowchart TD
     T["T2：工具返回 dict"]
-    T --> F["T3：Full 保存写入"]
-    T --> D["T3：Delta 保存写入"]
-    F --> FD["Pending Writes：dict"]
-    D --> DD["ensure_message_ids() → Pending Writes：ToolMessage"]
-    FD --> C["T4：进程崩溃，CP28 未提交"]
-    DD --> C
-    C --> R["T5/T6：重启后 Worker 读取"]
-    R --> N["convert_to_messages()：统一成 ToolMessage"]
-    N --> I["提取 tool_call_id → 匹配 Task ID"]
+    T --> F["T3：Full 保存 dict"]
+    T --> D["T3：Delta 经 ensure_message_ids() 转为 ToolMessage 后保存"]
+    F --> FC["T4：崩溃，CP28 未提交"]
+    D --> DC["T4：崩溃，CP28 未提交"]
+    FC --> FR["T6：Worker 读到 dict"]
+    DC --> DR["T6：Worker 读到 ToolMessage"]
+    FR --> FN["isinstance 判断为 False"]
+    DR --> DY["isinstance 判断为 True"]
+    FN --> FM["pending 中没有 A"]
+    DY --> DM["pending 中记录 A → task_A"]
+    FM --> FE["A 未恢复，模型收到中断占位"]
+    DM --> DE["A 正常恢复，模型收到真实结果"]
 ```
 
-图里的 `dict` 和 `ToolMessage` 指**重启后从数据库读出来的数据类型**。我们不需要研究它们在数据库里的具体编码，只需要在恢复时统一成 `ToolMessage`。
+根因不是 Full 模式保存错了，而是我们的恢复代码没有兼容 Full 模式下合法的字典消息。
 
 当前视图之所以可能已经显示正常，是因为消息字段的合并规则在还原 State 时能够把字典形式处理成 ToolMessage；**原始 Pending Writes 与已经合并好的 State 不是同一种数据表示**。不能只根据查询接口看到 ToolMessage，就认定底层写入里也一定是 ToolMessage。
 
-修复不需要改变 Full/Delta 的持久化方式，只在 T6 读取后统一处理：
+修复不需要改变 Full/Delta 的持久化方式，只在 T6 读取后、执行类型判断之前，调用 `convert_to_messages()` 将两种表示统一成 ToolMessage：
 
 ```python
 for raw in value if isinstance(value, (list, tuple)) else [value]:
@@ -353,6 +372,20 @@ for raw in value if isinstance(value, (list, tuple)) else [value]:
 ```
 
 这里逐条转换，格式错误的记录只影响它自己，不让一条坏数据遮住同一批次其他有效工具结果；重复的调用 ID 则不能随意猜测归属。
+
+**修复后的路径（T6）：**
+
+```mermaid
+flowchart TD
+    F["Full：读到 dict"] --> N["convert_to_messages()"]
+    D["Delta：读到 ToolMessage"] --> N
+    N --> M["统一为 ToolMessage"]
+    M --> I["isinstance 判断通过"]
+    I --> P["pending = A → task_A"]
+    P --> R["恢复 A 的真实消息及相关 State 字段"]
+```
+
+两种模式现在都能识别 A 已完成，并通过 Task ID 找回它的其他字段。
 
 维护者用真实 `ToolNode + Command` 复现的两组失败，也在最终八组合测试中得到覆盖：
 
