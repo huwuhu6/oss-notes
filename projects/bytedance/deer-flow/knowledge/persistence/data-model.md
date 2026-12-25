@@ -31,6 +31,16 @@ flowchart TD
     M2 --> F[R2 success]
 ```
 
+## 目录
+
+- [四张表与关联关系](#1-四张表与关联关系)
+- [发起任务：R1 到 CP27](#2-发起任务r1-到-cp27)
+- [并行执行：C 等待审批](#3-并行执行c-等待审批)
+- [用户批准：创建 R2](#4-用户批准创建-r2)
+- [C 执行完成：推进 CP28](#5-c-执行完成推进-cp28)
+- [用户拒绝会改变什么](#6-用户拒绝会改变什么)
+- [从数据库反查执行现场](#7-从数据库反查执行现场)
+
 ## 1. 四张表与关联关系
 
 | 表 | 管理方 | 回答的问题 |
@@ -115,6 +125,21 @@ tasks = prepare_next_tasks(...)                   # A、B、C、D
 await runner.atick(tasks)                          # 并行调度
 ```
 
+此时的消息历史可以展开为：
+
+```text
+CP27
+messages (3 条)
+├── SystemMessage：系统提示词
+├── HumanMessage：检查目录并修改配置文件
+└── AIMessage
+    └── tool_calls
+        ├── A: ls
+        ├── B: ls
+        ├── C: write_file
+        └── D: ls
+```
+
 CP27 只有三条消息，四个工具调用都在同一条 AIMessage 中。LangGraph 依靠 State、通道版本等数据准备下一批 Task，而不是依靠 runs 表判断下一步执行哪个节点。
 
 | 表 | 本阶段操作 |
@@ -177,13 +202,20 @@ async def _decide(request, plan):
     )
 ```
 
+| 代码位置 | A、B、D | C |
+|---|---|---|
+| prepare() | 生成 allow 计划 | 生成 ask 计划 |
+| _decide() | 记录 allow | 触发 interrupt |
+| handler() | 执行 | 尚未到达 |
+| Task 结果 | ToolMessage | 中断信息 |
+
 ### tool_approvals
 
 | request_id（简写） | run_id | kind | status | decision |
 |---|---|---|---|---|
-| PA | R1 | audit | consumed | allow |
-| PB | R1 | audit | consumed | allow |
-| PD | R1 | audit | consumed | allow |
+| tool_approval:pa | R1 | audit | consumed | allow |
+| tool_approval:pb | R1 | audit | consumed | allow |
+| tool_approval:pd | R1 | audit | consumed | allow |
 
 A、B、D 的 allow 在调用实际工具前记录。**此时没有 C 的审批记录，而不是存在一条 C 的 pending 记录。** 主 Agent 的等待信息保存在 LangGraph 中断载荷和 runs 的等待元数据中。
 
@@ -191,14 +223,28 @@ A、B、D 的 allow 在调用实际工具前记录。**此时没有 C 的审批�
 
 | checkpoint_id | task_id（简写） | channel | value（解码后） |
 |---|---|---|---|
-| CP27 | A 的 prepare 子任务 | `__return__` | PA，allow |
-| CP27 | B 的 prepare 子任务 | `__return__` | PB，allow |
+| CP27 | A 的 prepare 子任务 | `__return__` | tool_approval:pa，allow |
+| CP27 | B 的 prepare 子任务 | `__return__` | tool_approval:pb，allow |
 | CP27 | C 的 prepare 子任务 | `__return__` | tool_approval:pc，ask |
-| CP27 | D 的 prepare 子任务 | `__return__` | PD，allow |
+| CP27 | D 的 prepare 子任务 | `__return__` | tool_approval:pd，allow |
 | CP27 | A | messages | ToolMessage A |
 | CP27 | B | messages | ToolMessage B |
 | CP27 | C | `__interrupt__` | C 的审批载荷 |
 | CP27 | D | messages | ToolMessage D |
+
+对应的任务写入提交过程如下（表示逻辑上的写入集合，不代表并行任务的实际完成顺序）。PA、PB、PC、PD 是 prepare 子任务的 Task ID 简写，与审批 request_id 不同。
+
+```python
+loop.put_writes(PA, [("__return__", plan_A)])
+loop.put_writes(PB, [("__return__", plan_B)])
+loop.put_writes(PC, [("__return__", plan_C)])
+loop.put_writes(PD, [("__return__", plan_D)])
+
+loop.put_writes(A, [("messages", result_A)])
+loop.put_writes(B, [("messages", result_B)])
+loop.put_writes(C, [("__interrupt__", payload_C)])
+loop.put_writes(D, [("messages", result_D)])
+```
 
 prepare 子任务和外层工具任务具有不同 Task ID。以上八条是本次关注的写入，并非数据库全部记录。
 
@@ -306,6 +352,27 @@ flowchart TD
     C --> I[interrupt 返回 approve]
 ```
 
+对照 C 两次进入同一套代码的过程：
+
+```mermaid
+flowchart TD
+    subgraph R1["R1：首次执行 C"]
+        A1["prepare()：生成计划"] --> A2["保存 ask 计划"]
+        A2 --> A3["_decide()"]
+        A3 --> A4["interrupt()：暂停"]
+    end
+    subgraph R2["R2：恢复执行 C"]
+        B1["prepare()：复用计划"] --> B2["返回原 ask 计划"]
+        B2 --> B3["_decide()"]
+        B3 --> B4["interrupt()：返回 approve"]
+        B4 --> B5["record_decision()：保存审批决定"]
+        B5 --> B6["handler()：执行工具"]
+    end
+    A4 -. 用户批准后恢复 .-> B1
+```
+
+**两次执行走的是同一套代码，只是 LangGraph 恢复了之前的任务结果，并为 interrupt() 提供了用户的决定。**
+
 C 再次执行到 interrupt() 时获得 approve。_decide() 校验决定，调用 record_decision()，随后才交给 handler 执行工具。
 
 tool_approvals 新增：
@@ -351,24 +418,39 @@ C 的 Task 已在恢复时重建，不需要再创建新 Task。现在观察它�
 将审批中间件和 LangGraph 内部写入过程放在一起看（跨层伪代码，append 表示框架记录写入的效果，并非业务工具手动调用）：
 
 ```python
-response = interrupt(payload)  # 获得 approve
-# LangGraph 在当前任务中记录 resume 写入
+# ① 用户批准，已经获得 approve
+response = interrupt(payload)
+
+# LangGraph 内部记录到当前 Task 的 writes
 task_C.writes.append(("__resume__", response))
 
+# ② 持久化审批决定
 await bridge.record_decision(plan, "approve")
-# 窗口 1：审批决定已落盘，C 尚未执行
 
+# -------- 崩溃窗口 1 --------
+# tool_approvals 已有 approve
+# writes 尚无 C 的 resume 和执行结果
+
+# ③ 实际执行工具
 result_C = await handler(request)
-# 窗口 2：文件已修改，C 的结果尚未落盘
+
+# -------- 崩溃窗口 2 --------
+# 文件已经修改
+# 但工具结果尚未持久化
 
 # LangGraph 将工具输出记录到当前 Task
 task_C.writes.append(("messages", result_C))
 
-# Task 完成后，提交整个任务的写入集合
+# ④ Task 完成，提交该任务的写入
 loop.put_writes(task_C.id, task_C.writes)
-# 等待实际持久化完成后，才进入窗口 3：
-# C 的结果已落盘，CP28 尚未保存
+
+# -------- 崩溃窗口 3 --------
+# C 的结果已经实际持久化
+# 但尚未生成 CP28
 ```
+
+窗口 3 以异步数据库写入实际完成为前提，并非调用 put_writes() 返回就一定已经落盘。
+
 
 loop.put_writes() 的简化内部逻辑：
 
@@ -393,7 +475,7 @@ def put_writes(self, task_id, writes):
 ```mermaid
 flowchart TD
     T["C 的 Task.writes：resume + messages"]
-    T -->|loop.put_writes| P["checkpoint_pending_writes：带 Task ID 的写入"]
+    T -->|loop.put_writes| P["checkpoint_pending_writes<br/>(A, messages, result_A)<br/>(B, messages, result_B)<br/>(C, __resume__, response)<br/>(C, messages, result_C)<br/>(D, messages, result_D)"]
     P -->|Checkpointer 持久化| DB[(CP27 的 writes 表)]
     T -->|保留供汇总| R[apply_writes]
     A[A.writes] --> R
@@ -403,7 +485,27 @@ flowchart TD
     M --> CP28[CP28：7 条消息]
 ```
 
+图中公共列表省略四份 prepare 子任务结果。C 的旧中断写入在内存列表中被替换，数据库中仍保留历史中断记录。
+
 注意两条路径的区别：持久化走 put_writes()，更新 State 走 apply_writes()。后者读取各个 Task.writes，而不是直接拿数据库 writes 表做 reducer。
+
+### 三个崩溃窗口
+
+这里有三个先后发生的事件：
+
+1. 审批决定落盘：tool_approvals 中 C 为 approve。
+2. 实际工具执行：文件发生修改。
+3. 工具结果落盘：writes 中出现 C 的 messages 和 __resume__，随后推进 Checkpoint。
+
+**三个事件并不是一个跨数据库与文件系统的原子事务。** 文件已经修改，进程仍可能在工具结果持久化前退出；C 的结果已经持久化，也可能尚未生成 CP28。具体恢复故障留给案例文章展开。
+
+| 持久化状态 | 窗口 1 | 窗口 2 | 窗口 3 |
+|---|---|---|---|
+| C 的 approve | 有 | 有 | 有 |
+| 文件修改 | 未发生 | 已发生 | 已发生 |
+| C 的 __resume__ | 无 | 无 | 有 |
+| C 的 messages 写入 | 无 | 无 | 有 |
+| 最新 Checkpoint | CP27 | CP27 | CP27 |
 
 ### 数据库记录变化
 
@@ -451,6 +553,20 @@ checkpoints 新增 CP28：
 | CP27 | CP26 | 3 | System、Human、AI[A,B,C,D] |
 | CP28 | CP27 | 7 | 原三条 + ToolMessage A、B、C、D |
 
+合并后的消息历史：
+
+```text
+CP28
+messages (7 条)
+├── SystemMessage
+├── HumanMessage
+├── AIMessage[A,B,C,D]
+├── ToolMessage A
+├── ToolMessage B
+├── ToolMessage C
+└── ToolMessage D
+```
+
 CP27 并没有被 UPDATE 成 CP28，而是新增了一份快照。内存中的 checkpoint_pending_writes 被清空，数据库中的 CP27 历史 Writes 不会因此 DELETE。
 
 Agent 进入下一次模型请求前的中间件，模型获得完整工具结果并生成最终回答。后续节点继续产生 Checkpoint，Worker 正常结束后更新 R2 为 success。
@@ -462,21 +578,26 @@ messages = add_messages(messages, response) # 假设直接回答：8 条
 # Worker 更新 R2 为 success
 ```
 
-这里有三个先后发生的事件：
 
-1. 审批决定落盘：tool_approvals 中 C 为 approve。
-2. 实际工具执行：文件发生修改。
-3. 工具结果落盘：writes 中出现 C 的 messages 和 __resume__，随后推进 Checkpoint。
+### 从代码层面看整个循环
 
-**三个事件并不是一个跨数据库与文件系统的原子事务。** 文件已经修改，进程仍可能在工具结果持久化前退出；C 的结果已经持久化，也可能尚未生成 CP28。具体恢复故障留给案例文章展开。
+将前面的细节收起来，LangGraph 的核心调度过程可以理解为：
 
-| 持久化状态 | 窗口 1 | 窗口 2 | 窗口 3 |
-|---|---|---|---|
-| C 的 approve | 有 | 有 | 有 |
-| 文件修改 | 未发生 | 已发生 | 已发生 |
-| C 的 __resume__ | 无 | 无 | 有 |
-| C 的 messages 写入 | 无 | 无 | 有 |
-| 最新 Checkpoint | CP27 | CP27 | CP27 |
+```python
+while loop.tick():
+    # 1. 准备当前阶段的 Task
+    # 2. 恢复已经完成的 Task 结果
+    # 3. 执行尚未完成的 Task
+    await runner.atick(loop.tasks.values())
+
+    # 4. 汇总 Task.writes
+    # 5. 更新 State
+    # 6. 清理当前 Pending Writes
+    # 7. 保存下一份 Checkpoint
+    loop.after_tick()
+```
+
+这是正常完成阶段的简化循环；遇到 interrupt 时当前阶段不会正常推进到下一份完整快照。
 
 ## 6. 用户拒绝会改变什么
 
@@ -518,6 +639,8 @@ messages = add_messages(messages, response) # 假设直接回答：8 条
 | C 结果已持久化 | 同上 | approve | CP27，3 条消息（若尚未推进） | 再增加 C resume 和结果 |
 | 工具阶段完成 | 同上 | approve | CP28，7 条消息 | CP27 历史写入保留 |
 | 最终回答完成 | R1、R2 success | approve | 后续快照（假设直接回答：8 条消息） | 历史写入保留 |
+
+整个教学场景共经历 **1 个 Thread、1 个用户任务、2 个 Run、2 次模型请求、1 个工具批次、4 个实际工具调用**（假设 M2 直接回答）。
 
 正常路径主要发生 INSERT 和 UPDATE，没有因为完成工具阶段而删除旧 Checkpoint 或历史 Writes。异步持久化下，逻辑执行进度可能领先于数据库。
 
