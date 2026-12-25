@@ -69,9 +69,9 @@ flowchart TD
 | 实际执行的工具调用 | 5 |
 | 被丢弃的工具调用 | 2 |
 
-这里最关键的是，模型请求 2 和模型请求 3 属于同一个模型轮次。第三次请求不是在已有工具结果基础上推进下一次决策，而是在恢复第二次请求没有完成的决策。
+**模型请求 2 和模型请求 3 属于同一个模型轮次。**第三次请求不是在已有工具结果基础上推进下一次决策，而是在恢复第二次请求没有完成的决策。
 
-这不是所有 Agent 框架统一规定的计数方式，而是我们在讨论 MiniClaude 时采用的定义，也与当时核对的实现一致：[主循环源码](https://github.com/huwuhu6/mini-claude/blob/main/src/agent/mini_claude_agent.py#L2924) 先调用 `trace.start_turn()`，随后进入 `_request_with_output_limit_recovery()`。额外恢复请求发生在该函数内部，返回后才更新 `model_turns_used`。
+这个计数口径来自 MiniClaude 的实际实现：[主循环源码](https://github.com/huwuhu6/mini-claude/blob/main/src/agent/mini_claude_agent.py#L2924) 先调用 `trace.start_turn()`，随后进入 `_request_with_output_limit_recovery()`。额外恢复请求发生在该函数内部，返回后才更新 `model_turns_used`。
 
 原始研究还记录过一次真实测评：44 个模型轮次、48 次模型请求、70 次工具调用。其中多出的四次模型请求是截断恢复请求。这些数字不是互相矛盾，而是在统计不同层次的工作。
 
@@ -96,7 +96,7 @@ Run 则是 DeerFlow 管理一次运行生命周期的单位。我们在[架构�
 | 用户批准 | R2 | 无新增 | 恢复 C |
 | 汇总结果并回答 | R2 | M2 | 无新增调用 |
 
-注意这里不是两批工具调用。虽然 C 的执行跨越了 Run 边界，但它仍然属于 M1 生成的原始批次。用户批准也不是重新让模型决定是否调用 C，而是允许之前已经提出的调用继续执行。
+**两个 Run 共享 M1 生成的同一批工具调用。** 用户批准后恢复 C，无须再次请求模型生成 C。
 
 因此，这个例子中有一个 Thread、一个用户任务、两个 Run、两次模型请求、一批工具调用和四个独立调用。
 
