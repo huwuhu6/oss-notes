@@ -650,6 +650,6 @@ while loop.tick():
 - [Gateway 审批校验](https://github.com/bytedance/deer-flow/blob/64c63b17dd4e060f3cb8dbc69d5476f9439329d1/backend/app/gateway/hitl_approval.py#L299-L384)
 - [RunManager 消费审批](https://github.com/bytedance/deer-flow/blob/64c63b17dd4e060f3cb8dbc69d5476f9439329d1/backend/packages/harness/deerflow/runtime/runs/manager.py#L1707-L1799)
 - [审批决定记录](https://github.com/bytedance/deer-flow/blob/64c63b17dd4e060f3cb8dbc69d5476f9439329d1/backend/packages/harness/deerflow/approvals/runtime.py#L85-L104)
-- [历史实验采集脚本](../../explorations/approval-recovery/experiments/probe.py) · [实验矩阵](../../explorations/approval-recovery/experiments/matrix.csv)
+- [历史实验采集脚本](../../explorations/approval-recovery/experiments/crash-matrix/probe.py) · [实验矩阵](../../explorations/approval-recovery/experiments/crash-matrix/matrix.csv)
 
 历史实验摘要过滤了 allow 决定，C 决定列表为空不能解释为整个审批表没有记录。
