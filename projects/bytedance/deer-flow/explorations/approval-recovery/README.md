@@ -2,6 +2,16 @@
 
 任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）；未重新核验最新上游。
 
+## 实验索引
+
+| 要判断什么 | 先读哪组 | 基线与层级 |
+|---|---|---|
+| P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
+| P3–P5、P10 是短暂冲突还是重启后仍阻塞 | [矩阵说明](experiments/crash-matrix/README.md) · [汇总](experiments/crash-matrix/matrix.csv)，比较 live / early / worker | 64c63b1，接口与进程退出，未测 UI |
+| P1、P2 拒绝清理后，文件和审批记录是否一致 | [单工具](experiments/single-tool/README.md)直接拒绝；[四工具](experiments/crash-matrix/results.json)查 before / after，拒绝前先尝试批准 | 64c63b1，Gateway + 文件；四工具另有 6472fc7 复测 |
+| P7 正常混合审批会执行哪些工具 | [approval-controls](experiments/approval-controls/README.md) 的 mixed1 | 关联 64c63b1，直接图调用，计数无版本戳 |
+| P11 关闭审批后还丢结果吗 | 矩阵 single → [独立验证](../pending-tool-results/README.md#实验索引) | 64c63b1 发现，6472fc7 独立复现 |
+
 ## 来源与转向
 
 MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../response-history/README.md) → 审批恢复与幂等性。历史选题抽样：50 个未分配 bug，37 个 active-pr、8 个相关 PR、5 个开发者跟进；不是贡献成功率。[并行工具](../../knowledge/agent/tool-execution.md) 实验推翻第三项等待阻塞第四项的预期；正常跨进程批准未重放 A/B/D，C 只写一次，遂注入崩溃。
@@ -68,6 +78,14 @@ python verify.py "$lab/next.jsonl"
 ```
 
 在该子目录用 `python3 verify.py recheck-6472fc7.jsonl` 可直接对照存档。脚本比较的是旧故障特征，修复版跑出差异后应检查新行为，不能一律视为失败。运行结束不代表业务成功，需读 trace 中的 action 和 terminal。探针会主动终止自己的子进程，勿接入实际服务或用户目录。
+
+## 已排除的判断与重查条件
+
+| 原判断 | 反例或证据缺口 | 再考虑的条件 |
+|---|---|---|
+| 看到审批就能立即批准 | live 首次 409，等待 R1 收尾后 200。early 退出后无法等到这一步 | 找到表示审批已可消费的信号，分别验证有无崩溃 |
+| R2 已被孤儿清理就能判定未执行 | consume 与 after 都留下 error/orphan_recovered，after 文件已写。自动重试有风险，尚未观察到 Gateway 重复写入 | 能证明旧执行者未取得执行权，或外部操作有可核对的幂等回执 |
+| 一律全拒绝就能安全恢复 | early 尚无用户决定，拒绝会放弃原批准机会；after 的未执行提示与文件相矛盾 | 分开验证释放会话、保留审批决定、表述执行结果三个目标 |
 
 ## 调研顺序和验收条件
 

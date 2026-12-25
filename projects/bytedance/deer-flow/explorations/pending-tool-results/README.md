@@ -2,6 +2,14 @@
 
 已结束：[Issue #9738](https://github.com/bytedance/deer-flow/issues/9738)、[PR #9740](https://github.com/bytedance/deer-flow/pull/9740)，北京时间 2026-12-25 06:46 合并至 [60b7852](https://github.com/bytedance/deer-flow/commit/60b78525b50067bb487eea7f1b8be258e4980c8a)。基线 6472fc7。[完整案例](../../case-studies/persisted-tool-results-lost-on-followup.md)。
 
+## 实验索引
+
+| 要判断什么 | 证据入口 | 基线与层级 |
+|---|---|---|
+| 为什么普通追问不能直接恢复整个步骤 | [最小图](experiments/minimal-graph/README.md)，比较 fresh / resume / command，重点看 partial 与 ran | 独立 LangGraph + SQLite，版本见该组依赖 |
+| 真实接口何时丢回执，工具是否重跑 | [Gateway](experiments/gateway/README.md)，比较 partial / complete / advance | 6472fc7 与首版补丁，关闭审批、脚本模型、进程重启 |
+| 为什么恢复回执后仍看不到图片，为什么 Full 跳过字典 | [Review](experiments/review/README.md)，查 imageprobe、more、p2red、p2focus | 6a6d0da、本地中间版、14e0a04，内存图与工具探针 |
+
 ## 证据与机制
 
 下表用 CP27、CP28、CP29 代称相邻快照，S/H/AI 分别为系统、用户和助手消息。完整批次中 CP27 含四个工具调用，A/B/C/D 的结果还在关联写入里。P11 是我们对这项实验的编号。
@@ -39,9 +47,14 @@
 | 自动继续原工具步骤 | 可能 | 可能执行未完成的任务，普通消息被赋予恢复操作的意义 |
 | 复用回滚快照并选择末批工具结果 | 对既可见又有写入支持的结果可以 | 需要按批次和调用 ID 筛选，防止把旧结果带回 |
 
+## 首版遗漏的反例
+
+- **只恢复回执**。图片读成功但中间件找不到图片，文件展示列表也只剩旧项。恢复范围按执行任务关联。若换状态合并方式，先查追加历史是否重复、显式输入能否覆盖，以及新轮是否仍会清空上一轮工具选择。
+- **只识别 ToolMessage 对象**。只测 Delta 看不出问题。Full 的原始字典在视图中已转为对象，旧匹配却跳过两条回执。更换 LangGraph 版本时同时检查原始写入与下一节点输入，不能只看线程 GET。详见 [p2red](experiments/review/observations-20261224.txt)。
+
 ## 选择与限度
 
-选第三项。只在当前会话头的普通用户输入上处理，按原顺序将结果放到追问前。跳过历史重放、编辑重跑及审批恢复。保留真实的失败结果，遇到无法可靠配对的批次不猜测。无需新增数据库读取。
+采用回滚快照筛选末批结果。只在当前会话头的普通用户输入上处理，按原顺序将结果放到追问前。跳过历史重放、编辑重跑及审批恢复。保留真实的失败结果，遇到无法可靠配对的批次不猜测。无需新增数据库读取。
 
 没有解决审批等待丢失、外部副作用不确定或已损坏的历史。若框架改变新输入合并语义、出现结果重复，或工具输出不再位于末尾，应先重跑 [对照实验](experiments/gateway/README.md)，再决定是否移除或替换这段逻辑。
 

@@ -18,6 +18,11 @@
 | T3 | 等待前排队消息的恢复 | 待探索 | 实验设想 | 比对 [#8116](https://github.com/bytedance/deer-flow/pull/8116)，验证恢复 Run 是否接手 | [审批](../explorations/approval-recovery/README.md) |
 | T4 | 并发审批 | 待探索 | 完成后重复提交不同于两客户端并发 | 验证同时提交 | [审批](../explorations/approval-recovery/README.md) |
 
-研究从 T1/T2 转向工具可靠性与 P1–P10；P11 从审批崩溃实验衍生，关闭审批仍复现，因此独立建档。P11 修复不解决审批阻塞或执行结果未知。
+## 任务关联
+
+- **P6 与 P3–P5、P10** 共用[审批矩阵](../explorations/approval-recovery/README.md#实验索引)。从双 409 查起，先用 live 区分暂时竞争，再比较 early 与 consume。P6 的最小对照是 pause / admit / consume。
+- **P1、P2 限制 P6 的恢复方案**。任何允许重新批准的方案都要过 before / after 对照。只凭等待消失就重试，可能重复已生效的写入。P7 可复用混合审批对照，但还缺部分执行后崩溃的数据。
+- **P11 从审批矩阵独立拆出**。natural / writes 暴露追问丢结果，single 关闭审批仍复现。[修复](../explorations/pending-tool-results/README.md#最终补丁与验证)只处理普通追问。遇到审批阻塞回 P6，遇到文件已写却称未执行回 P1。
+- **T1 派生 T2**。T1 查当前截断批次是否执行，T2 查下一请求是否继续引用旧响应。两者与进程崩溃的注入点不同。T3 关注排队消息归属，T4 关注并发消费，均不能从 P6 的串行请求推断。
 
 [主线交接](HANDOFF.md) · [实验环境](environment.md)

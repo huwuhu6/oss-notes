@@ -4,9 +4,18 @@
 
 [回到项目](../README.md)
 
-## 云电脑获取资料
+## 本地实验位置
 
-首次在终端执行 `git clone https://github.com/huwuhu6/oss-notes.git`，已有副本在仓库根目录执行 `git pull --ff-only`。按专题路径直接读取文件；需要运行时将对应实验目录复制到隔离位置。新云电脑若无旧副本，重新克隆即可；私有仓库需已有授权，不把令牌写入命令或文档。
+仓库获取与推送见[同步与回退](../../../../research-workflow.md#同步与回退)。以 P6 为例，脚本继续维护在[已有矩阵目录](../explorations/approval-recovery/experiments/crash-matrix/README.md)，不要为每轮复测新建专题。下面从 oss-notes 根目录开始，只准备运行副本：
+
+```bash
+group=projects/bytedance/deer-flow/explorations/approval-recovery/experiments/crash-matrix
+work=$(mktemp -d)
+cp -R "$group" "$work/matrix"
+cd "$work/matrix"
+```
+
+按[三组最小对照](../explorations/approval-recovery/README.md#p6-最小对照)准备独立上游版本和环境。新基线先记完整 SHA，结果可命名为 `p6-<短SHA>-pause-admit-consume.jsonl`。只把审查后的结果带回原实验组，记录与以前的差别。脚本如有修改，在仓库中修改后重新复制，确保运行版与归档版一致。
 
 ## 选哪一层实验
 
@@ -24,4 +33,4 @@
 
 ## 实验归档
 
-在隔离目录运行后，只将审查过的脚本、依赖和脱敏结果复制回对应专题的 experiments/，新基线结果另存。更新复现说明和专题证据入口，按[研究维护工作流](../../../../research-workflow.md)更新校验清单、提交并核对远端。私有实验仓库只转移脱敏证据，不复制凭据或原始会话。
+更新复现说明和专题证据入口，按[研究维护工作流](../../../../research-workflow.md)更新校验清单、提交并核对远端。私有实验仓库只转移脱敏证据，不复制凭据或原始会话。
