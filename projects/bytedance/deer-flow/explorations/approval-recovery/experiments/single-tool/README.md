@@ -155,3 +155,20 @@ test -z "$(git -C "$DF" status --porcelain)"
 [结果](scope-75d84ee.jsonl)按 case 查。states 按进程退出顺序排列。prior 表示 response 是否为仅含 prior_authorization=true 的对象。row_run 是审批行 run_id 对应的序号，events 每项为 [Run 序号, 审批动作]。仅给调用 record_decision 的 Run 编号，从首次答复 1 开始。resumes 是同请求的 __resume__ 答复。grants 为审批接口是否仍列出该请求的会话授权，依次取每次重启提交前、最终拒绝完成后、追问后。每个临时目录只运行一个场景。
 
 8 组通过，两模式对应记录一致。每组只追加一次，恢复和追问时模型均收到执行结果未知提示。普通三组最终均为 reject、prior=true、row_run=1，事件仅有 Run 2 的 reject，__resume__ 仅含 reject。会话授权在恢复拒绝前可见，拒绝后不可见。repeat 组首次拒绝后标记已保留，事件与答复仍为空。再次拒绝后只有 Run 3 的 reject 事件。这里验证的是授权列表，未重新执行同参工具来测试授权复用。
+
+## P2 拒绝结果归属
+
+2026-12-27 · 检验 [#8073](https://github.com/bytedance/deer-flow/pull/8073) 的消息历史约定在写后崩溃时是否仍成立。使用上节相同环境和锁文件，分别在 main 288f311ed710fc68ca91f5f7945a3ed4d93c4895 与 P1 75d84ee2dc9eb65016a12196f8460b7cef4f7ef2 的独立检出执行。复制本目录到仓库外，每次 DF 指向对应干净检出。
+
+```bash
+"$DF/backend/.venv/bin/python" history_owner.py "$DF" unknown
+```
+
+[探针](history_owner.py)复用 audit.py 的环境参数，unknown 仅为导入参数，结果直接从接口分类。单 Gateway、测试模型、SQLite 和 db 事件。批准追加 ok，写后 fsync 并退出 72，重启拒绝，带固定反馈再追问。按调用 record_decision 的顺序标记 Run 1 和 2，最初发起暂停的 Run 不编号。row 按 request_id 查审批行，reject_events 按同一 ID 查 middleware:tool_approval。thread 与 by_run 分别读线程和每个 Run 的 /messages，按本组唯一 tool_call_id 查 llm.tool.result。
+
+| 基线 | 审批行 | 拒绝事件 | Run 1 / Run 2 / 线程结果数 | 结果文案 |
+|---|---|---|---|---|
+| [main](history-288f311.jsonl) | 1，reject | 2 | 0 / 1 / 1 | 未执行 |
+| [P1](history-75d84ee.jsonl) | 1，reject | 2 | 0 / 1 / 1 | 此前执行结果未知 |
+
+两版本 Full 和 Delta 共 4 组，均只执行一次，文件为 ok，结果保留反馈。结果 content 未匹配 request_id，单工具场景可用 tool_call_id 对照。未测重复调用 ID、压缩后分页或其他存储后端。消息归属正确不能证明旧授权存在完整历史。

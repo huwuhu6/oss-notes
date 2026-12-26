@@ -1,0 +1,2 @@
+{"storage": "full", "row": [1, "reject"], "reject_events": [2], "thread": [{"reason": true, "unknown": false, "not_executed": true, "has_request_id": false}], "by_run": [[], [{"reason": true, "unknown": false, "not_executed": true, "has_request_id": false}]]}
+{"storage": "delta", "row": [1, "reject"], "reject_events": [2], "thread": [{"reason": true, "unknown": false, "not_executed": true, "has_request_id": false}], "by_run": [[], [{"reason": true, "unknown": false, "not_executed": true, "has_request_id": false}]]}

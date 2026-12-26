@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P2 审批行和用户消息是否归到同一 Run | [接口对照](experiments/single-tool/README.md#p2-拒绝结果归属) · [设计依据](#p2-上游设计依据) | 288f311 与 75d84ee，4 组 Gateway + SQLite |
 | P2、P8 带 P1 标记时还能区分哪种授权 | [同参对照](experiments/single-tool/README.md#p2-授权类型与-run-归属) · [取舍](#p2-保留什么) | PR 75d84ee，Gateway + SQLite + 授权列表，未合并 |
 | P2、P8、P9 原答复能否找回，编辑、撤销、重试有什么差别 | [恢复与接口](experiments/single-tool/README.md#p2-恢复输入与历史) · [结论](#p2-恢复证据与边界) | 48d4b7e，12 组 Gateway + SQLite，另做 LangGraph 重放对照 |
 | P2 批准在哪一步消失，主动刷盘能保留什么 | [原版与刷盘对照](experiments/single-tool/README.md#p2-原版审批与事件对照) · [结论](#p2-审批行与事件) | 53d6666，Gateway + SQLite + Journal 缓冲 |
@@ -76,6 +77,21 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 **建议讨论的最小范围**　仅在 audit 行第一次从授权转为拒绝时保留被替换的动作及本次拒绝的 Run，沿用已有标记。记录的是一次变化，未承诺每次点击。重复拒绝不能覆盖这对证据，旧标记缺少动作时不猜测。授权查询仍以当前状态为准，live 响应不变。只要求提醒模型时，P1 已覆盖本组，不需要另提改动。
 
 **验收门槛**　动手前确认谁会读取该证据。若确认需要，旧决定与更新须针对同一行版本，覆盖并发拒绝和撤销，核对内存与 SQL 行为、旧响应键、线程删除及 P1 的两处提示。若要求逐次审计或跨请求检索，固定字段不足，再单独评估历史表和去重依据。
+
+### P2 上游设计依据
+
+**2026-12-27 判断**　暂不以 run_id 错误或通用 Journal 缺陷提 PR。[4 组接口对照](experiments/single-tool/README.md#p2-拒绝结果归属)符合现有消息归属约定。审批行保留创建 Run，更新当前决定。没有找到维护者明确要求保留或丢弃每次旧授权的说明。
+
+| 依据 | 能确认的边界 |
+|---|---|
+| 11 月 9 日 [#7979 崩溃窗口](https://github.com/bytedance/deer-flow/pull/7979#discussion_r4504262981)及[旧拒绝误清新暂停](https://github.com/bytedance/deer-flow/pull/7979#discussion_r4506490154) | 对应暂停仍在时允许全部拒绝，且须匹配原请求。[代码](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/services.py#L3534-L3550)所说的已消费行指暂停 Run。当时尚未引入 0053 审批表，不能据此推断审批历史的覆盖策略 |
+| 11 月 10 日 [#8073 复审](https://github.com/bytedance/deer-flow/pull/8073#pullrequestreview-5835322630)、[现行约定](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/docs/RUN_INTERACTION_POLICY.md#L62-L66)和[测试](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/tests/test_hitl_resolution_history.py#L50-L73) | 审批结果随实际处理答复的 Run 写入历史，拒绝原因要可见，不能重复记。这里查 llm.tool.result，区别于审批动作事件 |
+| 11 月 11 日 [#8033](https://github.com/bytedance/deer-flow/pull/8033) 及[审查](https://github.com/bytedance/deer-flow/pull/8033#pullrequestreview-5820483538) | 明确提到持久化审计决定、授权和线程删除。审查版 877c66f 与合并版 3d826c6 已允许 [finish 更新 consumed](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/approvals/store.py#L119-L134)。合并至 288f311 期间 store、runtime、表模型和 Gateway 审批接口没有后续提交。[并发答复测试](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/tests/test_tool_approval.py#L844-L869)验证 decide 的幂等及授权边界，不覆盖恢复后的 finish 历史 |
+| [4 月 Journal 历史评估](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/docs/superpowers/specs/2026-04-11-runjournal-history-evaluation.md#L64-L66)及[计划](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/docs/superpowers/plans/2026-04-10-event-store-history.md#L380-L384) | 早已意识到硬退出会丢缓冲，将降低阈值单列为可选优化。文档早于 HITL，不代表批准证据丢失获得认可。[#9710](https://github.com/bytedance/deer-flow/pull/9710)讨论数据库提交后的断电耐久性，覆盖不了尚在内存的事件 |
+
+**现有读取方**　[Gateway](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/tool_approvals.py#L47-L64)返回活动子请求和有效授权，[前端](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/frontend/src/core/threads/tool-approvals.ts#L47-L61)提取请求与授权数量。检查后端审批存储调用和前端审批入口，未发现按审批行 run_id 还原历史决定的内置读取方。外部直接查询数据库的使用情况未知。
+
+**重启条件**　若出现按请求核查原始授权方式的实际消费者、上游确认需保留被替换的决定，或能复现消息丢失、归错 Run、授权状态错误，再推进对应范围。仅凭当前行无法区分授权类型，属于已经证实的信息缺口，尚未证明违反既有接口约定。
 
 ### 历史矩阵与单工具对照
 
