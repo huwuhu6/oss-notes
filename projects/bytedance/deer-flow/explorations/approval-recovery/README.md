@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| T3 审批恢复会自动接手排队消息吗 | [排队消息对照](experiments/single-tool/README.md#t3-排队消息对照) · [结论](#t3-审批前排队) | 288f311，普通 Web Gateway + SQLite，3 组 |
 | P2 审批行和用户消息是否归到同一 Run | [接口对照](experiments/single-tool/README.md#p2-拒绝结果归属) · [设计依据](#p2-上游设计依据) | 288f311 与 75d84ee，4 组 Gateway + SQLite |
 | P2、P8 带 P1 标记时还能区分哪种授权 | [同参对照](experiments/single-tool/README.md#p2-授权类型与-run-归属) · [取舍](#p2-保留什么) | PR 75d84ee，Gateway + SQLite + 授权列表，未合并 |
 | P2、P8、P9 原答复能否找回，编辑、撤销、重试有什么差别 | [恢复与接口](experiments/single-tool/README.md#p2-恢复输入与历史) · [结论](#p2-恢复证据与边界) | 48d4b7e，12 组 Gateway + SQLite，另做 LangGraph 重放对照 |
@@ -176,7 +177,7 @@ python verify.py "$lab/next.jsonl"
 
 ## 其他边界
 
-P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8 撤销和 P9 编辑见 [P2 对照](#p2-恢复证据与边界)。T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
+P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8 撤销和 P9 编辑见 [P2 对照](#p2-恢复证据与边界)。T3 见[排队对照](#t3-审批前排队)，T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
 
 ## 源码与证据定位
 
@@ -196,3 +197,12 @@ P7 已验证两项混合审批和双批准后部分写入，见[双工具实验]
 | 缺失结果 | harness/agents/middlewares/dangling_tool_call_middleware.py 请求覆盖逻辑 |
 
 LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1.2.14/libs/langgraph/langgraph/pregel/_loop.py) 的 _first、after_tick、_put_checkpoint 可核对输入与提交。P11 独立证据见 [专题](../pending-tool-results/README.md)。历史动机不代表已重新核验全部上游状态。
+
+## T3 审批前排队
+
+288f311 普通 Web 线程中，审批前排队的文字不会随批准自动执行，拒绝也一样。[三组对照](experiments/single-tool/README.md#t3-排队消息对照)证伪了消息丢失，原文仍在，手动重试可送达。未覆盖附件、托管 Worker 和重启。
+
+1. [Worker 收尾](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/runtime/runs/worker.py#L2364-L2369)遇到 waiting_for_input 调用 [pause](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/runtime/runs/inputs.py#L128-L135)，原队列从 pending 转为 not_applied。
+2. [Gateway](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/services.py#L3375-L3379)只传当前 Run。[派发函数](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/run_inputs.py#L277-L291)只处理成功且无停止原因的 Run 中仍 pending 的 queue。单改 pause 无法跨 Run 接手。
+
+[#8116](https://github.com/bytedance/deer-flow/pull/8116) 尝试保留队列并关联前后 Run，关闭未合并，未找到明确关闭理由。[#9506](https://github.com/bytedance/deer-flow/pull/9506) 已合并，修复派发被拒后无法移除的问题。[API 约定](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/docs/API.md#L318-L325)将审批等待列入手动重试或移除的范围。暂不恢复旧方案。若上游明确要求批准后自动续发，再区分批准、拒绝和澄清，避免排队文本被当成新问题的答案。

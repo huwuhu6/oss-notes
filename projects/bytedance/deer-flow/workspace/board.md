@@ -17,7 +17,7 @@
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
 | T2 | 响应 ID 续接（源自 T1） | 待推进 | `T2-e2326f53e0cf` | 16 组模拟中 4 组续接旧 ID，未验证真实供应商 | 核对 #9312 关闭缘由、完整中间件链和供应商 | [历史](../explorations/response-history/README.md) |
-| T3 | 等待前排队消息的恢复 | 待探索 | `T3-4945c188078f` | 原 PR 关闭未合并，当前行为未测 | 先查 [#8116](https://github.com/bytedance/deer-flow/pull/8116) 关闭原因及替代实现，再验证恢复 Run 是否接手 | [审批](../explorations/approval-recovery/README.md) |
+| T3 | 等待前排队消息的恢复 | 已结束 | — | 288f311 普通 Web 三组对照证伪消息丢失。批准、拒绝后均保留原文供手动重试，符合 API 约定 | 上游明确要求自动续发时重开 | [排队对照](../explorations/approval-recovery/README.md#t3-审批前排队) |
 | T4 | 并发审批 | 待探索 | — | 完成后重复提交不同于两客户端并发 | 验证同时提交 | [审批](../explorations/approval-recovery/README.md) |
 
 ## 任务关联

@@ -172,3 +172,20 @@ test -z "$(git -C "$DF" status --porcelain)"
 | [P1](history-75d84ee.jsonl) | 1，reject | 2 | 0 / 1 / 1 | 此前执行结果未知 |
 
 两版本 Full 和 Delta 共 4 组，均只执行一次，文件为 ok，结果保留反馈。结果 content 未匹配 request_id，单工具场景可用 tool_call_id 对照。未测重复调用 ID、压缩后分页或其他存储后端。消息归属正确不能证明旧授权存在完整历史。
+
+## T3 排队消息对照
+
+[queue_probe.py](queue_probe.py) · [三组结果](queue-288f311.jsonl) · [上游基线](https://github.com/bytedance/deer-flow/commit/288f311ed710fc68ca91f5f7945a3ed4d93c4895)。Linux、Python 3.12.16、该版 uv.lock、Full、SQLite。按[环境说明](../../../../workspace/environment.md)同步依赖，将脚本复制到检出外的临时目录。进入 backend 后运行，PROBE 指向脚本绝对路径。
+
+```bash
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+for mode in direct approve reject; do
+  .venv/bin/python "$PROBE" "$mode" || exit 1
+done
+```
+
+复用上游 test_hitl_approval_api 的隔离 Gateway 与假模型。阻塞第一次模型调用，通过 HTTP 排队 Then summarize it，确认原 Run 的 run_inputs_json 已写入再放行。direct 关闭审批，其余等 write_file 暂停再答复。无崩溃、无浏览器、无真实模型请求。
+
+若恢复接管队列，成功后应出现第三个 Run。实际 approve 和 reject 在暂停时就变为 not_applied，恢复成功再等 3 秒仍只有两个 Run。GET 仍可见，手动 retry 后第三个 Run 成功。direct 自动产生第二个 Run。
+
+queued / pause / auto / final 分别为入队、暂停、观察自动派发、目标 Run 成功后的快照。runs 为线程 Run 数，seen 为假模型收到含该追问的用户消息的调用次数。auto 看到目标 ID 就停止等待，此时 applied 只证明已派发。三组 final 均核对目标 ID 且 seen=1。writes 统计内容为 ok 的目标文件数，不代表调用次数。
