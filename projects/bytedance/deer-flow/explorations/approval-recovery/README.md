@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P2、P8 带 P1 标记时还能区分哪种授权 | [同参对照](experiments/single-tool/README.md#p2-授权类型与-run-归属) · [取舍](#p2-保留什么) | PR 75d84ee，Gateway + SQLite + 授权列表，未合并 |
 | P2、P8、P9 原答复能否找回，编辑、撤销、重试有什么差别 | [恢复与接口](experiments/single-tool/README.md#p2-恢复输入与历史) · [结论](#p2-恢复证据与边界) | 48d4b7e，12 组 Gateway + SQLite，另做 LangGraph 重放对照 |
 | P2 批准在哪一步消失，主动刷盘能保留什么 | [原版与刷盘对照](experiments/single-tool/README.md#p2-原版审批与事件对照) · [结论](#p2-审批行与事件) | 53d6666，Gateway + SQLite + Journal 缓冲 |
 | P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
@@ -64,6 +65,17 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 **设计约束**　[配置说明](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/docs/CONFIGURATION.md#L3068-L3096) 要求记录随线程删除，批准只允许尝试执行。[#8033](https://github.com/bytedance/deer-flow/pull/8033) 及所查讨论未明确要求逐次历史。[审批接口](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/app/gateway/tool_approvals.py#L45-L64) 仅列活动子请求和有效授权。live 行的 response 供[等待方读取](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/packages/harness/deerflow/approvals/runtime.py#L59-L78)，[重复答复按完整对象比较](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/packages/harness/deerflow/approvals/store.py#L90-L117)。本组原版 audit 行的 response 为空，P1 已使用其中的历史标记。不能统一给 live 和 audit 的 response 追加历史。
 
 优先讨论两种目标。若只要求恢复拒绝不抹掉首次授权，先比较限 audit 行保留首次决定和 P1 标记，检查原子更新及旧数据。若要逐次审计，另需明确记录用户提交还是已生效变更、撤销是否单列，以及重放去重和删除策略。尚未选定存储方案。
+
+### P2 保留什么
+
+**P1 已能证明该请求曾获授权。剩下的问题是能否还原授权类型和决定所属的 Run。** [同参实验](experiments/single-tool/README.md#p2-授权类型与-run-归属)固定写入参数，分别选择单次批准、原样编辑后批准、会话授权。恢复拒绝后，三个场景的审批行都为 reject、prior_authorization=true，事件和 __resume__ 只剩拒绝。原版 48d4b7e 的“批准不可还原”结论不能直接套到带标记的 PR 上。
+
+- [创建行](https://github.com/huwuhu6/deer-flow/blob/75d84ee2dc9eb65016a12196f8460b7cef4f7ef2/backend/packages/harness/deerflow/approvals/runtime.py#L43-L58)写入初始 run_id 和 created_at。[恢复拒绝](https://github.com/huwuhu6/deer-flow/blob/75d84ee2dc9eb65016a12196f8460b7cef4f7ef2/backend/packages/harness/deerflow/approvals/runtime.py#L95-L111)读取旧决定并传入标记，[finish](https://github.com/huwuhu6/deer-flow/blob/75d84ee2dc9eb65016a12196f8460b7cef4f7ef2/backend/packages/harness/deerflow/approvals/store.py#L119-L134)只更新状态、决定和可选 response。row_run=1 表示创建行的 Run，不能据此把后续拒绝归给首次批准的 Run。未发现字段契约要求 run_id 跟随最新决定，故不单独判定为缺陷。
+- 未手工撤销时，approve_thread 在重启后仍能查到，拒绝后从授权列表消失。[授权查询](https://github.com/huwuhu6/deer-flow/blob/75d84ee2dc9eb65016a12196f8460b7cef4f7ef2/backend/packages/harness/deerflow/approvals/store.py#L68-L89)要求 consumed 且 decision=approve_thread。直接把旧决定留在当前 decision 中会让授权继续有效。与先撤销再拒绝的对照分开看。
+
+**建议讨论的最小范围**　仅在 audit 行第一次从授权转为拒绝时保留被替换的动作及本次拒绝的 Run，沿用已有标记。记录的是一次变化，未承诺每次点击。重复拒绝不能覆盖这对证据，旧标记缺少动作时不猜测。授权查询仍以当前状态为准，live 响应不变。只要求提醒模型时，P1 已覆盖本组，不需要另提改动。
+
+**验收门槛**　动手前确认谁会读取该证据。若确认需要，旧决定与更新须针对同一行版本，覆盖并发拒绝和撤销，核对内存与 SQL 行为、旧响应键、线程删除及 P1 的两处提示。若要求逐次审计或跨请求检索，固定字段不足，再单独评估历史表和去重依据。
 
 ### 历史矩阵与单工具对照
 

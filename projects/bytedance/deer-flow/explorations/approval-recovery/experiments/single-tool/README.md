@@ -138,3 +138,20 @@ Full、Delta 各 6 组。每组只进入工具一次，文件仅含对应的 ok 
 - trace 的 sent 表示测试发起的答复，record 表示进入记录方法，decision 表示调用返回。撤销组的 reject 有 record 无 decision。两次 reject 分别来自两次请求。上游五个测试入口共 6 例通过，一条 Starlette 弃用警告。
 
 [独立重放对照](resume_control.py)在同一 LangGraph Task 中依次中断 A、B。只给 B 提交 reject 时，节点从头执行，A 再返回一次先前的 approve。[输出](replay-48d4b7e.json)只证明框架能重放，未在上述 DeerFlow 单工具请求中观察到这种自动重复。
+
+## P2 授权类型与 Run 归属
+
+2026-12-27 · [PR #9822 的 75d84ee](https://github.com/bytedance/deer-flow/pull/9822/commits/75d84ee2dc9eb65016a12196f8460b7cef4f7ef2)，基于 288f311，审批代码与 822736d 相同。沿用上节 Linux、Python 3.12.16 与相同 uv.lock 的独立环境，复制本目录到仓库外。以下 DF 指向 PR 的干净检出。
+
+```bash
+set -eu
+test "$(git -C "$DF" rev-parse HEAD)" = 75d84ee2dc9eb65016a12196f8460b7cef4f7ef2
+test -z "$(git -C "$DF" status --porcelain)"
+"$DF/backend/.venv/bin/python" authorization_scope.py "$DF" unknown
+```
+
+[脚本](authorization_scope.py)复用 recovery_probe.py 与 check.py 的 Gateway 及 SQLite 夹具。在相同追加操作下选择 approve、edit 原样提交或 approve_thread。原样编辑用于隔离选择类型，实际改参数见上节。写入 ok 并 fsync 后退出 72，不显式撤销授权，重启后直接拒绝。repeat 在保存拒绝后再退出 73，再次重启拒绝。若历史标记能区分授权类型，恢复后应至少有一个观测字段随首次决定变化。
+
+[结果](scope-75d84ee.jsonl)按 case 查。states 按进程退出顺序排列。prior 表示 response 是否为仅含 prior_authorization=true 的对象。row_run 是审批行 run_id 对应的序号，events 每项为 [Run 序号, 审批动作]。仅给调用 record_decision 的 Run 编号，从首次答复 1 开始。resumes 是同请求的 __resume__ 答复。grants 为审批接口是否仍列出该请求的会话授权，依次取每次重启提交前、最终拒绝完成后、追问后。每个临时目录只运行一个场景。
+
+8 组通过，两模式对应记录一致。每组只追加一次，恢复和追问时模型均收到执行结果未知提示。普通三组最终均为 reject、prior=true、row_run=1，事件仅有 Run 2 的 reject，__resume__ 仅含 reject。会话授权在恢复拒绝前可见，拒绝后不可见。repeat 组首次拒绝后标记已保留，事件与答复仍为空。再次拒绝后只有 Run 3 的 reject 事件。这里验证的是授权列表，未重新执行同参工具来测试授权复用。
