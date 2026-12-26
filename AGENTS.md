@@ -4,6 +4,7 @@
 - **自动维护**：研究中遵循[研究维护工作流](research-workflow.md)，[按进展更新](research-workflow.md#按进展维护)相关实验、专题、看板、交接、上述两个目录外的 README 和 glossary。按阶段集中同步，不等用户提醒。普通问答无需写库。
 - **PR 审查**：提交前先独立自审，再按需查项目经验。确认合并后提炼可复用的检查方法。见[审查与复盘](research-workflow.md#审查与复盘)。
 - 从项目 `workspace/board.md` 按问题、PR 或本会话上下文定位任务，读对应专题小节和 `HANDOFF.md` 中适用的共同约束。方向不明时按[重新选题](research-workflow.md#重新选题)比较候选，不能用其他会话的最后一次提交推定用户意图。
+- **长期认领**：只问进度或推荐时不占任务。获准开工后先同步，按[任务认领](research-workflow.md#任务认领)核对远端归属。自主选题遇到占用就换候选，指定任务不擅自换题。暂停和等待复审都保留归属，交接后原会话停止。
 - DeerFlow 后端需要装依赖时，先看[共享缓存与独立环境](projects/bytedance/deer-flow/workspace/environment.md#共享缓存与独立环境)。可信检出优先用项目的 uv 同步脚本。仅阅读或选题时跳过安装。
 - 首次用 `git clone https://github.com/huwuhu6/oss-notes.git`。已有副本先确认远端、分支和工作区，干净的跟踪分支用 `git pull --ff-only`。保留他人改动。遇到 TLS、认证、无终端或只能读不能推，按[同步与回退](research-workflow.md#同步与回退)处理。
 - 在授权范围内检查 diff、链接和实验校验值，提交并推送。核对远端实际内容，失败时说明未同步范围，不强制覆盖远端。

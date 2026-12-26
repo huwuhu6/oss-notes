@@ -2,21 +2,23 @@
 
 2026-12-27 · PR #9822 已同步 288f311，原多工具矩阵仍限 64c63b1 和 6472fc7。#9740 的 Review 优先级 P1、P2 均归 P11。
 
-| 编号 | 问题 | 状态 | 当前进展 | 下一步 | 资料入口 |
-|---|---|---|---|---|---|
-| P1 | 已写文件却报告未执行 | 待推进 | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，75d84ee 六项 CI 通过，委派摘要审查线程尚未关闭 | 等待复审，合并后复盘 | [修复与验证](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
-| P2 | Reject 覆盖 Approve | 研究中 | 288f311 与 75d84ee 均按处理拒绝的 Run 展示结果。P1 留下授权标记，原授权类型仍无法区分 | 建议暂缓实现，先确认逐次审计需求或可见影响 | [上游依据](../explorations/approval-recovery/README.md#p2-上游设计依据) |
-| P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
-| P6 | 消费等待与图进度不同步 | 待推进 | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
-| P7 | 多工具审批部分完成后崩溃 | 待推进 | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
-| P8 | 会话授权跨异常恢复 | 待推进 | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
-| P9 | 编辑参数后批准再崩溃 | 待推进 | P2 已验证编辑内容落盘，恢复拒绝后 payload 仍是编辑参数，decision 为 reject | 如独立推进，补写前崩溃对照，区分授权参数与已执行参数 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
-| P10 | 审批提前可见 | 待推进 | live 暂时冲突，early 重启阻塞仅见于首轮基线 | 查就绪信号，区分 UI 与接口可见 | [审批](../explorations/approval-recovery/README.md) |
-| P11 | 普通追问丢失已持久化结果 | 已结束 | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
-| T1 | 截断自动恢复 | 待推进 | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
-| T2 | 响应 ID 续接（源自 T1） | 待推进 | 16 组模拟中 4 组续接旧 ID，未验证真实供应商 | 核对 #9312 关闭缘由、完整中间件链和供应商 | [历史](../explorations/response-history/README.md) |
-| T3 | 等待前排队消息的恢复 | 待探索 | 原 PR 关闭未合并，当前行为未测 | 先查 [#8116](https://github.com/bytedance/deer-flow/pull/8116) 关闭原因及替代实现，再验证恢复 Run 是否接手 | [审批](../explorations/approval-recovery/README.md) |
-| T4 | 并发审批 | 待探索 | 完成后重复提交不同于两客户端并发 | 验证同时提交 | [审批](../explorations/approval-recovery/README.md) |
+[认领规则](../../../../research-workflow.md#任务认领) · 负责会话为 — 表示无人负责。仅推荐不认领，暂停不释放。
+
+| 编号 | 问题 | 状态 | 负责会话 | 当前进展 | 下一步 | 资料入口 |
+|---|---|---|---|---|---|---|
+| P1 | 已写文件却报告未执行 | 待推进 | `P1-c575fbae88d5` | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，75d84ee 六项 CI 通过，委派摘要审查线程尚未关闭 | 等待复审，合并后复盘 | [修复与验证](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
+| P2 | Reject 覆盖 Approve | 研究中 | 原会话保留 | 288f311 与 75d84ee 均按处理拒绝的 Run 展示结果。P1 留下授权标记，原授权类型仍无法区分 | 建议暂缓实现，先确认逐次审计需求或可见影响 | [上游依据](../explorations/approval-recovery/README.md#p2-上游设计依据) |
+| P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | — | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
+| P6 | 消费等待与图进度不同步 | 待推进 | — | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
+| P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
+| P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
+| P9 | 编辑参数后批准再崩溃 | 待推进 | — | P2 已验证编辑内容落盘，恢复拒绝后 payload 仍是编辑参数，decision 为 reject | 如独立推进，补写前崩溃对照，区分授权参数与已执行参数 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
+| P10 | 审批提前可见 | 待推进 | — | live 暂时冲突，early 重启阻塞仅见于首轮基线 | 查就绪信号，区分 UI 与接口可见 | [审批](../explorations/approval-recovery/README.md) |
+| P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
+| T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
+| T2 | 响应 ID 续接（源自 T1） | 待推进 | — | 16 组模拟中 4 组续接旧 ID，未验证真实供应商 | 核对 #9312 关闭缘由、完整中间件链和供应商 | [历史](../explorations/response-history/README.md) |
+| T3 | 等待前排队消息的恢复 | 待探索 | — | 原 PR 关闭未合并，当前行为未测 | 先查 [#8116](https://github.com/bytedance/deer-flow/pull/8116) 关闭原因及替代实现，再验证恢复 Run 是否接手 | [审批](../explorations/approval-recovery/README.md) |
+| T4 | 并发审批 | 待探索 | — | 完成后重复提交不同于两客户端并发 | 验证同时提交 | [审批](../explorations/approval-recovery/README.md) |
 
 ## 任务关联
 
