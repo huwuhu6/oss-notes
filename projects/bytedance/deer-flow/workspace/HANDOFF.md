@@ -1,7 +1,7 @@
 # DeerFlow 交接｜P2 审批历史
 
-2026-12-26 · [看板 P2](board.md) · [源码与结论](../explorations/approval-recovery/README.md#p2-审批行与事件) · [复跑](../explorations/approval-recovery/experiments/single-tool/README.md#p2-原版审批与事件对照)
+2026-12-26 · [看板](board.md) · [结论和设计约束](../explorations/approval-recovery/README.md#p2-恢复证据与边界) · [复跑](../explorations/approval-recovery/experiments/single-tool/README.md#p2-恢复输入与历史)
 
-53d6666 原版的单 Gateway、SQLite 实验中，批准事件在写后崩溃时未落库，重启拒绝又覆盖同一审批行。主动刷盘只保住事件。P1 [#9822](https://github.com/bytedance/deer-flow/pull/9822) 单独跟进。
+48d4b7e 原版单 Gateway、SQLite，写后退出再拒绝时，普通批准在所查记录中不可还原。编辑后拒绝仍留编辑参数，撤销后拒绝仍留 revoked。带键重试、两次用户提交和框架重放的计数不同。P1 [#9822](https://github.com/bytedance/deer-flow/pull/9822) 单独跟进。
 
-下一步沿 journal_probe.py 的 default 场景，按同一 request_id 检查写后退出和重启拒绝后的恢复输入、Checkpoint 及其 writes，区分内部可恢复与接口可查询。只保存匹配结果，不归档原始输入。尚不能判定所有历史丢失。
+下一步先与用户讨论要保留首次授权还是逐次决定，再定实现和验收。不能修改 live 答复的等值比较语义，不能把旧授权恢复成有效授权。本轮没有改上游实现或对外发帖。

@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P2、P8、P9 原答复能否找回，编辑、撤销、重试有什么差别 | [恢复与接口](experiments/single-tool/README.md#p2-恢复输入与历史) · [结论](#p2-恢复证据与边界) | 48d4b7e，12 组 Gateway + SQLite，另做 LangGraph 重放对照 |
 | P2 批准在哪一步消失，主动刷盘能保留什么 | [原版与刷盘对照](experiments/single-tool/README.md#p2-原版审批与事件对照) · [结论](#p2-审批行与事件) | 53d6666，Gateway + SQLite + Journal 缓冲 |
 | P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
 | P3–P5、P10 是短暂冲突还是重启后仍阻塞 | [矩阵说明](experiments/crash-matrix/README.md) · [汇总](experiments/crash-matrix/matrix.csv)，比较 live / early / worker | 64c63b1，接口与进程退出，未测 UI |
@@ -45,6 +46,22 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 [引入审批的 PR #8033](https://github.com/bytedance/deer-flow/pull/8033) 提到持久化审批决定，未明确承诺逐次历史。P1 的历史授权标记用于提示，不能还原动作序列。仅凭两张表不能断言其他存储没有批准痕迹，也不能从批准推断工具执行成功。
 
 **方案边界**　若要求保留每次决定，单独刷盘仍有 finish 提交到事件写入之间的退出窗口，且事件后端可为内存。候选是在审批事务内记录决定变更，先区分真实新决定与恢复重放，再验证重复拒绝、撤销授权和线程删除。若只要求当前决定，需先确认用户从哪里查看历史，避免提前引入新表。
+
+### P2 恢复证据与边界
+
+**48d4b7e 原版，普通批准后写入成功、工具返回前退出，恢复拒绝后无法从所查记录还原首次批准。** [12 组结果及采样边界](experiments/single-tool/README.md#p2-恢复输入与历史)。崩溃后 writes 的 __return__、__interrupt__ 仍含请求 ID，线程和历史接口也能看到暂停。它们证明发起了审批，不能证明选了 approve。此时唯一明确记录首次批准的已查位置是审批行。拒绝后该行、__resume__、审批事件都只见 reject。正常完成对照能读出 approve。所查 Checkpoint 本体、Run 输入和完成快照均未匹配该 ID。
+
+**为什么没有提前保存答复**　[Gateway](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/app/gateway/hitl_approval.py#L363-L370) 按中断 ID 分发 v2 答复，[构造 Command](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/app/gateway/services.py#L2866-L2885)。按锁定的 LangGraph 1.2.14 源码，pregel/_loop.py 955–978 将映射交给任务，跳过该映射的初始 RESUME 写入。types.py 1011–1025 中 interrupt 返回答复并发送 RESUME 到任务写入列表。pregel/_runner.py 575–616 在任务结束或再次中断等路径提交写入。本次在工具内直接退出，未走到提交。不能推广到旧版非映射输入或所有故障点。
+
+| 对照 | 改变方案选择的事实 |
+|---|---|
+| P9 编辑 | 原参数 ok，编辑为 edited，文件和审批 payload 都为 edited。拒绝后 decision 为 reject，payload 仍是 edited。[创建时保存参数](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/packages/harness/deerflow/approvals/runtime.py#L85-L101)，后续 finish 不刷新 payload。仅凭参数不能还原批准顺序 |
+| P8 撤销 | 先在审批接口看到有效授权，撤销后消失。随后拒绝，writes 记 reject，[finish](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/packages/harness/deerflow/approvals/store.py#L119-L135) 无法更新 revoked，行仍为 revoked / approve_thread，事件接口为空。恢复输入、成功记录的决定和授权状态必须分开 |
+| 重复与重放 | 两次主动拒绝均进入记录方法。正常完成后同键重发复用 Run，只进入一次。[幂等身份](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/app/gateway/services.py#L1176-L1191) 保存摘要。另一个纯框架实验只提交 B，却再次返回 A 的旧答复。不能按每次方法进入追加，也不能只按 request_id 和动作去重 |
+
+**设计约束**　[配置说明](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/docs/CONFIGURATION.md#L3068-L3096) 要求记录随线程删除，批准只允许尝试执行。[#8033](https://github.com/bytedance/deer-flow/pull/8033) 及所查讨论未明确要求逐次历史。[审批接口](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/app/gateway/tool_approvals.py#L45-L64) 仅列活动子请求和有效授权。live 行的 response 供[等待方读取](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/packages/harness/deerflow/approvals/runtime.py#L59-L78)，[重复答复按完整对象比较](https://github.com/bytedance/deer-flow/blob/48d4b7eaa8ffa85875fedf03dabb4c23038b2984/backend/packages/harness/deerflow/approvals/store.py#L90-L117)。本组原版 audit 行的 response 为空，P1 已使用其中的历史标记。不能统一给 live 和 audit 的 response 追加历史。
+
+优先讨论两种目标。若只要求恢复拒绝不抹掉首次授权，先比较限 audit 行保留首次决定和 P1 标记，检查原子更新及旧数据。若要逐次审计，另需明确记录用户提交还是已生效变更、撤销是否单列，以及重放去重和删除策略。尚未选定存储方案。
 
 ### 历史矩阵与单工具对照
 
@@ -125,7 +142,7 @@ python verify.py "$lab/next.jsonl"
 
 ## 其他边界
 
-P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8–P9、T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
+P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8 撤销和 P9 编辑见 [P2 对照](#p2-恢复证据与边界)。T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
 
 ## 源码与证据定位
 

@@ -5,12 +5,12 @@
 | 编号 | 问题 | 状态 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|
 | P1 | 已写文件却报告未执行 | 待推进 | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，bb1187a 的 6 个工作流通过，暂无评论或 Review | 收到审查意见后复核，合并后复盘 | [验证](../explorations/approval-recovery/experiments/single-tool/README.md#pr-9822-验证) |
-| P2 | Reject 覆盖 Approve | 研究中 | 53d6666 原版 Full、Delta 均复现。主动刷盘保住批准事件，审批行仍被覆盖 | 查恢复输入与 Checkpoint 是否保留同一 request_id 的批准及可查询性，再判断历史需求 | [证据](../explorations/approval-recovery/README.md#p2-审批行与事件) |
+| P2 | Reject 覆盖 Approve | 研究中 | 48d4b7e 两模式下，写后崩溃再拒绝，所查审批行、事件、writes 均只见 reject | 讨论保留首次授权或逐次决定，明确撤销、重放和 P1 兼容边界 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
 | P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
 | P6 | 消费等待与图进度不同步 | 待推进 | admit 与 consume 的 R2 均被清理，只有前者 R1 仍在等待 | 先核对上游和关联 PR，再用三组对照检查能否证明尚未执行 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
 | P7 | 多工具审批部分完成后崩溃 | 待推进 | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
-| P8 | 会话授权跨异常恢复 | 待探索 | 未验证 | 同一授权范围与变更参数各试一次 | [审批](../explorations/approval-recovery/README.md) |
-| P9 | 编辑参数后批准再崩溃 | 待探索 | 未验证 | 比较原参数、授权参数、实际调用和恢复记录 | [审批](../explorations/approval-recovery/README.md) |
+| P8 | 会话授权跨异常恢复 | 待推进 | P2 对照已验证写后崩溃再撤销，授权消失且 revoked 未被拒绝覆盖 | 未撤销时比较相同操作与变更参数 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
+| P9 | 编辑参数后批准再崩溃 | 待推进 | P2 已验证编辑内容落盘，恢复拒绝后 payload 仍是编辑参数，decision 为 reject | 如独立推进，补写前崩溃对照，区分授权参数与已执行参数 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
 | P10 | 审批提前可见 | 待推进 | live 暂时冲突，early 重启阻塞仅见于首轮基线 | 查就绪信号，区分 UI 与接口可见 | [审批](../explorations/approval-recovery/README.md) |
 | P11 | 普通追问丢失已持久化结果 | 已结束 | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
 | T1 | 截断自动恢复 | 待推进 | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |

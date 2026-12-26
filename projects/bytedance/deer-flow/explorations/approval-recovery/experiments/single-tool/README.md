@@ -97,3 +97,42 @@ py="$DF/backend/.venv/bin/python"
 | flush | approve，事件有 approve | reject，事件有 approve、reject |
 
 只测单 Gateway 进程退出。探针读取私有字段，依赖上述版本。主动刷盘用于定位时序，未测刷盘失败、并发和性能。
+
+## P2 恢复输入与历史
+
+2026-12-26 · [原版 48d4b7e](https://github.com/bytedance/deer-flow/tree/48d4b7eaa8ffa85875fedf03dabb4c23038b2984) · Linux、Python 3.12.16、LangGraph 1.2.14、checkpoint 4.3.0、checkpoint-sqlite 3.1.2、SQLAlchemy 2.0.49。使用[锁定环境](../../../../workspace/environment.md)，复制本目录到仓库外，DF 指向独立源码。模型替身、真实 Gateway TestClient、SQLite、db 事件和本地文件。各组使用独立临时目录，无外部模型调用。
+
+```bash
+set -eu
+test "$(git -C "$DF" rev-parse HEAD)" = 48d4b7eaa8ffa85875fedf03dabb4c23038b2984
+test -z "$(git -C "$DF" status --porcelain)"
+py="$DF/backend/.venv/bin/python"
+unset P2_CASES
+"$py" recovery_probe.py "$DF" not-executed
+"$py" resume_control.py
+(cd "$DF/backend" && "$py" -m pytest -q \
+ tests/test_hitl_approval_api.py::test_live_child_approval_endpoint_fences_owner_run_and_answer \
+ tests/test_tool_approval.py::test_parallel_approval_uses_each_interrupt_identity_without_replaying_sibling \
+ tests/test_tool_approval.py::test_auto_approved_parallel_sibling_is_not_reexecuted_on_human_resume \
+ tests/test_tool_approval.py::test_exact_thread_grant_is_reused_then_revoked \
+ tests/test_thread_run_idempotency.py::test_resume_idempotency_fingerprint_is_typed_and_order_independent)
+```
+
+[恢复探针](recovery_probe.py)复用 audit.py 的参数和环境，在临时 check.py 中追加观测。not-executed 是导入参数，此处不验模型文案。按 [JSONL](recovery-48d4b7e.jsonl) 的 case 取证，可设 `P2_CASES="full-edit delta-edit"` 单跑。预期若审批答复在工具执行前已写入 writes，退出 72 后应能按相同 request_id 找到 option_id。正常完成组校验探针能识别已保存答复。
+
+| case 后缀 | 注入与恢复 | 审批行变化 | 解码出的 __resume__ |
+|---|---|---|---|
+| approve-plain | 正常批准 | approve | approve |
+| approve-complete | 正常结束后同一幂等键重发，返回同一 run_id | approve，只记录一次 | approve |
+| approve | 追加 ok 并 fsync 后退出 72，重启拒绝 | approve → reject | 空 → reject |
+| approve-repeat | 同上，第一次拒绝保存后再退出 73，再次提交拒绝 | approve → reject → reject | 空 → 空 → reject |
+| edit | 将 ok 改为 edited，写后退出 72，重启拒绝 | edit → reject，参数始终为 edited | 空 → reject |
+| approve_thread | 写后退出 72，重启先撤销授权再拒绝 | consumed/approve_thread → revoked/approve_thread | 空 → reject |
+
+Full、Delta 各 6 组。每组只进入工具一次，文件仅含对应的 ok 或 edited。崩溃组重启后先查接口，再提交拒绝，成功后追问。SQL 在每次子进程退出后采样。
+
+- states 中 row 为状态、决定和固定测试参数。events 只看 middleware:tool_approval。cp、writes、runs、completed 分别查快照及元数据、写入、Run 的四个 JSON 字段、完成快照。两列依次表示含请求 ID、同时含 ID 和 option_id 的字段所在表或通道。仅匹配未压缩明文字节，另对 __resume__ 用 ormsgpack 解码并核对同一对象的 ID 和选择。keyed 为含 resume 身份摘要的 Run 数量。
+- api 中 pre_* 为各次重启后提交前，revoked 为撤销后，post_reject 为拒绝完成后，final 为结束时。thread、runs、approvals、history 分别查线程、运行列表、审批列表、线程历史，记录是否见 ID 和同一对象的 option_id。历史不足一页。granted 单查授权列表。events 汇总各 Run 的审批事件。不能推断未查接口、其他存储或真实模型行为。
+- trace 的 sent 表示测试发起的答复，record 表示进入记录方法，decision 表示调用返回。撤销组的 reject 有 record 无 decision。两次 reject 分别来自两次请求。上游五个测试入口共 6 例通过，一条 Starlette 弃用警告。
+
+[独立重放对照](resume_control.py)在同一 LangGraph Task 中依次中断 A、B。只给 B 提交 reject 时，节点从头执行，A 再返回一次先前的 approve。[输出](replay-48d4b7e.json)只证明框架能重放，未在上述 DeerFlow 单工具请求中观察到这种自动重复。
