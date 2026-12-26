@@ -1,0 +1,45 @@
+CHAIN InputSanitizationMiddleware,KnowledgeScopeMiddleware,ToolOutputBudgetMiddleware,ToolResultSanitizationMiddleware,ThreadDataMiddleware,UploadsMiddleware,SandboxMiddleware,DanglingToolCallMiddleware,LLMErrorHandlingMiddleware,ToolReceiptMiddleware,ArtifactResolutionMiddleware,SandboxAuditMiddleware,ReadBeforeWriteMiddleware,HarnessGuardMiddleware,ToolErrorHandlingMiddleware,ArtifactCaptureMiddleware,DynamicContextMiddleware,SkillActivationMiddleware,DurableContextMiddleware,TokenUsageMiddleware,TitleMiddleware,ContextUsageMiddleware,SystemMessageCoalescingMiddleware,LoopDetectionMiddleware,ModelContentCompatibilityMiddleware,ContextBudgetMiddleware,TerminalResponseMiddleware,ModelLengthFinishReasonMiddleware,SafetyFinishReasonMiddleware,ClarificationMiddleware
+base
+RESULT 1 resp-length False False None 5 0
+RESULT 1 resp-length False True None 5 0
+RESULT 1 resp-length True False None 5 0
+RESULT 1 resp-length True True None 5 0
+RESULT 1 resp_length False False None 5 0
+RESULT 1 resp_length False True None 5 0
+RESULT 1 resp_length True False resp_length 1 0
+RESULT 1 resp_length True True resp_length 1 0
+RESULT 3 resp-length False False None 5 0
+RESULT 3 resp-length False True None 5 0
+RESULT 3 resp-length True False None 5 0
+RESULT 3 resp-length True True None 5 0
+RESULT 3 resp_length False False None 5 0
+RESULT 3 resp_length False True None 5 0
+RESULT 3 resp_length True False resp_length 1 0
+RESULT 3 resp_length True True resp_length 1 0
+PRIOR False resp_capped 1 False False True
+PRIOR True resp_capped 1 False False True
+chain 4 failed, 16 passed in 9.62s
+prior 2 failed, 20 deselected in 5.29s
+up 66 passed in 3.93s
+fixed
+RESULT 1 resp-length False False None 5 0
+RESULT 1 resp-length False True None 5 0
+RESULT 1 resp-length True False None 5 0
+RESULT 1 resp-length True True None 5 0
+RESULT 1 resp_length False False None 5 0
+RESULT 1 resp_length False True None 5 0
+RESULT 1 resp_length True False None 5 0
+RESULT 1 resp_length True True None 5 0
+RESULT 3 resp-length False False None 5 0
+RESULT 3 resp-length False True None 5 0
+RESULT 3 resp-length True False None 5 0
+RESULT 3 resp-length True True None 5 0
+RESULT 3 resp_length False False None 5 0
+RESULT 3 resp_length False True None 5 0
+RESULT 3 resp_length True False None 5 0
+RESULT 3 resp_length True True None 5 0
+PRIOR False resp_prior 4 True True True
+PRIOR True resp_prior 4 True True True
+chain 20 passed in 6.59s
+prior 2 passed, 20 deselected in 5.40s
+up 66 passed in 3.54s
