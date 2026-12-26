@@ -1,0 +1,105 @@
+diff --git a/backend/packages/harness/deerflow/approvals/middleware.py b/backend/packages/harness/deerflow/approvals/middleware.py
+index c3f513b..050b295 100644
+--- a/backend/packages/harness/deerflow/approvals/middleware.py
++++ b/backend/packages/harness/deerflow/approvals/middleware.py
+@@ -39,7 +39,7 @@ def user_instructions(messages) -> list[str]:
+     ]
+
+
+-def denial(request, reason: str) -> ToolMessage:
++def denial(request, reason: str, *, prior_authorization: bool = False) -> ToolMessage:
+     additional_kwargs: dict[str, Any] = {}
+     if request.tool_call["name"] == "task":
+         # A denied delegation never ran. Stamp the subagent status contract so
+@@ -48,8 +48,9 @@ def denial(request, reason: str) -> ToolMessage:
+         from deerflow.subagents.status_contract import make_subagent_additional_kwargs
+
+         additional_kwargs = make_subagent_additional_kwargs("cancelled", error=reason)
++    outcome = "The outcome of the previously authorized execution is unknown. Check for side effects before retrying." if prior_authorization else "The tool was not executed."
+     return ToolMessage(
+-        content=f"The tool was not executed. {reason} Do not retry without new user authorization.",
++        content=f"{outcome} {reason} Do not retry without new user authorization.",
+         name=request.tool_call["name"],
+         tool_call_id=request.tool_call["id"],
+         status="error",
+@@ -241,11 +242,12 @@ class ToolApprovalMiddleware(AgentMiddleware):
+             decision, args = self._validate_response(plan, response)
+         except Exception:
+             return denial(request, "Invalid, stale, or schema-incompatible approval response.")
++        prior_authorization = False
+         if bridge is not None:
+-            await bridge.record_decision(plan, decision, arguments=args)
++            prior_authorization = await bridge.record_decision(plan, decision, arguments=args)
+         if decision == "reject":
+             reason = next((item.get("value", "") for item in response["responses"] if item.get("request_id") == plan["request_id"]), "")
+-            return denial(request, f"The user rejected the operation. {str(reason)[:2000]}")
++            return denial(request, f"The user rejected the operation. {str(reason)[:2000]}", prior_authorization=prior_authorization)
+         # The handler includes mandatory authorization and guardrail middleware;
+         # it evaluates the edited arguments as well as the original ones.
+         return request.override(tool_call={**request.tool_call, "args": args})
+diff --git a/backend/packages/harness/deerflow/approvals/runtime.py b/backend/packages/harness/deerflow/approvals/runtime.py
+index 043f19b..e0d7bd6 100644
+--- a/backend/packages/harness/deerflow/approvals/runtime.py
++++ b/backend/packages/harness/deerflow/approvals/runtime.py
+@@ -95,12 +95,21 @@ class ApprovalRuntime:
+         row = await self.store.get(plan["request_id"], scope=self.scope)
+         if row is None:
+             await self.store.create(self._row(plan, kind="audit", payload=payload))
+-        await self.store.finish(plan["request_id"], scope=self.scope, decision=decision)
++        # A checkpoint can replay the same approval after authorization but
++        # before the tool result was saved. Keep this evidence across repeated
++        # rejections, without retaining a usable thread grant.
++        prior_authorization = False
++        if decision == "reject" and row is not None and row["kind"] == "audit":
++            prior_authorization = row["decision"] in ("approve", "approve_thread", "edit", "allow") or (row["response"] or {}).get("prior_authorization") is True
++        response = {"prior_authorization": True} if prior_authorization else None
++        await self.store.finish(plan["request_id"], scope=self.scope, decision=decision, response=response)
+         if self.journal is not None:
+             self.journal.record_middleware(
+                 "tool_approval", name="ToolApprovalMiddleware", hook="wrap_tool_call", action=decision, changes={"request_id": plan["request_id"], "tool_call_id": plan["tool_call_id"], "tool_name": plan["tool_name"], "mode": plan["mode"]}
+             )
+
++        return prior_authorization
++
+     async def record_usage(self, response, model_name):
+         if self.journal is None:
+             return
+diff --git a/backend/tests/test_tool_approval.py b/backend/tests/test_tool_approval.py
+index a1c587f..8220a13 100644
+--- a/backend/tests/test_tool_approval.py
++++ b/backend/tests/test_tool_approval.py
+@@ -572,6 +572,34 @@ async def test_batch_str_replace_approval_applies_to_one_file_version(batch_file
+         assert target.read_bytes() == (externally_changed if changed else source)
+
+
++@pytest.mark.asyncio
++@pytest.mark.parametrize("first", ["approve", "edit", "approve_thread", "reject"])
++async def test_reject_replayed_approval_reports_uncertain_execution(first):
++    from copy import deepcopy
++
++    bridge = ApprovalRuntime(ApprovalStore(), scope=("owner", "approval-thread", "incarnation"), run_id="run", mode="ask", timeout=5, record=SimpleNamespace(ownership_lost=False, abort_event=threading.Event()))
++    context = {"__tool_approval_runtime": bridge, "user_id": "owner", "thread_id": "approval-thread"}
++    graph, config, calls = graph_fixture()
++    paused = await graph.ainvoke({"messages": [("user", "write original")]}, config, context=context)
++    # Restore only the interrupted graph. The approval store and external
++    # effect survive, as when the next checkpoint did not reach storage.
++    interrupted = deepcopy(graph.checkpointer)
++    extra = {"args": {"value": "edited"}} if first == "edit" else {}
++    await graph.ainvoke(Command(resume=response(paused, first, **extra)), config, context=context)
++    for _ in range(2):
++        graph.checkpointer = deepcopy(interrupted)
++        result = await graph.ainvoke(Command(resume=response(paused, "reject", value="stop now")), config, context=context)
++        message = next(m for m in result["messages"] if isinstance(m, ToolMessage))
++        assert message.status == "error"
++        assert "stop now" in message.content
++        assert "Do not retry without new user authorization" in message.content
++        assert ("execution is unknown" in message.content) == (first != "reject")
++        assert ("was not executed" in message.content) == (first == "reject")
++        assert calls == ([] if first == "reject" else ["edited" if first == "edit" else "original"])
++        assert not await bridge.store.list(scope=bridge.scope, grants=True)
++    await bridge.close()
++
++
+ @pytest.mark.asyncio
+ async def test_rejection_and_stale_response_never_execute():
+     for decision in ("reject", "approve"):

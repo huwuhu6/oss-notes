@@ -1,6 +1,6 @@
 # 审批恢复｜P1–P10、T3–T4
 
-任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）；未重新核验最新上游。
+任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）。P1 单工具另测 [50aa5d2](https://github.com/bytedance/deer-flow/commit/50aa5d2b91004af5021894b69558e3394dd8a222)，未复跑整个矩阵。
 
 ## 实验索引
 
@@ -8,6 +8,7 @@
 |---|---|---|
 | P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
 | P3–P5、P10 是短暂冲突还是重启后仍阻塞 | [矩阵说明](experiments/crash-matrix/README.md) · [汇总](experiments/crash-matrix/matrix.csv)，比较 live / early / worker | 64c63b1，接口与进程退出，未测 UI |
+| P1 模型看到什么，P2 独立事件是否保留批准 | [复跑说明](experiments/single-tool/README.md#p1-与-p2复测-50aa5d2) · [原版](experiments/single-tool/before-50aa5d2.jsonl) · [候选版](experiments/single-tool/after-50aa5d2.jsonl) · [事件](experiments/single-tool/db-50aa5d2.jsonl) | 50aa5d2，Gateway 进程退出、模型输入、SQLite |
 | P1、P2 拒绝清理后，文件和审批记录是否一致 | [单工具](experiments/single-tool/README.md)直接拒绝；[四工具](experiments/crash-matrix/results.json)查 before / after，拒绝前先尝试批准 | 64c63b1，Gateway + 文件；四工具另有 6472fc7 复测 |
 | P7 正常混合审批会执行哪些工具 | [approval-controls](experiments/approval-controls/README.md) 的 mixed1 | 关联 64c63b1，直接图调用，计数无版本戳 |
 | P11 关闭审批后还丢结果吗 | 矩阵 single → [独立验证](../pending-tool-results/README.md#实验索引) | 64c63b1 发现，6472fc7 独立复现 |
@@ -19,6 +20,15 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 [早期对照与调用记录](experiments/approval-controls/README.md)分开保存了正常单项/混合审批、等待中取消和直接图调用。直接图的 C 标记有两条，无法从计数还原恢复命令。以下 Gateway 结论只适用于对应注入点与请求序列。
 
 ## P1-P2：执行结果未知
+
+**50aa5d2 · P1**　原版 after 实际写入 ok，恢复拒绝和普通追问两次模型输入均称未执行。ApprovalRuntime.record_decision 先记录批准，handler 才执行。恢复拒绝时 ApprovalStore.finish 允许更新 consumed 行，middleware.denial 固定输出未执行。before、after 都缺回执，授权本身无法区分外部效果。
+
+[候选实验](experiments/single-tool/candidate-50aa5d2.patch)在 audit 行拒绝时把 prior_authorization 与 reject 一起保存，保留禁止未经授权重试的提示。只读旧 decision 会漏掉 after-repeat 的 reject → reject。统一删掉未执行文案会丢失普通拒绝的明确信息。当前方案需检查 response 的既有用途、并发读改写和多工具边界。未证明外部幂等，也不能恢复此前已被覆盖且无标记的记录。
+
+**50aa5d2 · P2**　测试夹具默认运行事件在内存，空表不能用于判断。改用 db 后，候选版两种模式的 after-repeat 在三次采样中分别有 6、8、23 条总事件，对应审批事件为空、为空、仅 reject。审批表同步观察到 approve、reject、reject。普通拒绝能读到 reject。缓冲未刷新仅为推测，尚缺未打补丁的 db 对照，不能推断全部审计历史丢失。
+
+### 历史矩阵与单工具对照
+
 
 重启后，拒绝残留审批。先把容易干扰判断的再次批准步骤拿掉。[单工具复现](experiments/single-tool/README.md)直接拒绝，[四工具矩阵](experiments/crash-matrix/matrix.csv)则在拒绝前还尝试了新消息和批准。
 

@@ -1,13 +1,13 @@
 # DeerFlow 研究看板
 
-2026-12-25 · 本轮核对既有实验和 #9740 合并记录，未新增实验。审批结论限 64c63b1 和 6472fc7。当前主线 P6。看板 P1、P2 是审批问题，#9740 的 Review 优先级 P1、P2 均归 P11。
+2026-12-26 · 当前主线 P1。单工具复测基线 50aa5d2，原多工具矩阵仍限 64c63b1 和 6472fc7。#9740 的 Review 优先级 P1、P2 均归 P11。
 
 | 编号 | 问题 | 状态 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|
-| P1 | 已写文件却报告未执行 | 待推进 | after 文件已写 2 字节，拒绝后仍称未执行 | 区分普通拒绝、before、after 消息 | [证据](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
-| P2 | Reject 覆盖 Approve | 待推进 | 可见决定 approve → reject，未证实审计丢失 | 查独立事件能否复原决策历史 | [审批](../explorations/approval-recovery/README.md) |
+| P1 | 已写文件却报告未执行 | 研究中 | 50aa5d2 原版复现。候选补丁 8 组进程对照、153 项审批测试通过，未提 PR | 审查 audit.response 的读写契约和并发覆盖风险，保留重复崩溃对照 | [证据](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
+| P2 | Reject 覆盖 Approve | 待推进 | 候选版 db 模式下，崩溃后审批表有 approve，独立审批事件未见 approve | 用原版 audit.py 对照，再定位 journal 入队和持久化时点 | [快照](../explorations/approval-recovery/experiments/single-tool/db-50aa5d2.jsonl) |
 | P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
-| P6 | 消费等待与图进度不同步 | 研究中 | admit 与 consume 的 R2 均被清理，只有前者 R1 仍在等待 | 先核对上游和关联 PR，再用三组对照检查能否证明尚未执行 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
+| P6 | 消费等待与图进度不同步 | 待推进 | admit 与 consume 的 R2 均被清理，只有前者 R1 仍在等待 | 先核对上游和关联 PR，再用三组对照检查能否证明尚未执行 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
 | P7 | 多工具审批部分完成后崩溃 | 待探索 | 已有 B/C 混合审批正常对照，部分执行崩溃未测 | 分别记录两项决定、执行次数和外部回执 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md) |
 | P8 | 会话授权跨异常恢复 | 待探索 | 未验证 | 同一授权范围与变更参数各试一次 | [审批](../explorations/approval-recovery/README.md) |
 | P9 | 编辑参数后批准再崩溃 | 待探索 | 未验证 | 比较原参数、授权参数、实际调用和恢复记录 | [审批](../explorations/approval-recovery/README.md) |

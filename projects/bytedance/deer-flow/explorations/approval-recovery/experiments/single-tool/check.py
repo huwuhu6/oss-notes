@@ -10,6 +10,12 @@ home=root/'deer-flow-home'
 if first: h.isolated_deer_flow_home.__wrapped__(root,mp)
 else:
     for k,v in dict(DEER_FLOW_HOME=home,DEER_FLOW_CONFIG_PATH=root/'config.yaml',DEER_FLOW_EXTENSIONS_CONFIG_PATH=root/'extensions_config.json',OPENAI_API_KEY='offline',OPENAI_API_BASE='https://example.invalid').items():mp.setenv(k,str(v))
+if first and os.getenv("P1_DB"):
+    cfg = root / "config.yaml"
+    raw = cfg.read_text()
+    changed = raw.replace("run_events:\n  backend: memory", "run_events:\n  backend: db")
+    assert changed != raw
+    cfg.write_text(changed)
 app=h.isolated_app.__wrapped__(SimpleNamespace(param='delta' if first and 'delta' in root.name else 'full'),home,mp)
 h._enable_approval()
 from deerflow.sandbox.tools import write_file_tool
@@ -17,6 +23,18 @@ orig=write_file_tool.func
 def mark(text):
     with (root/'events').open('a') as f:
         print(text,file=f,flush=True); os.fsync(f.fileno())
+# Optional P1 observations. Log only decisions and fixed message categories.
+if os.environ.get('P1_TRACE'):
+    from deerflow.approvals.runtime import ApprovalRuntime
+    record = ApprovalRuntime.record_decision
+    async def observed(self, plan, decision, **kwargs):
+        old = await self.store.get(plan["request_id"], scope=self.scope)
+        result = await record(self, plan, decision, **kwargs)
+        mark(f"decision {old and old['decision']} -> {decision}")
+        if mode == "cleanup" and decision == "reject":
+            os._exit(73)
+        return result
+    mp.setattr(ApprovalRuntime, "record_decision", observed)
 def wrapped(*a,**kw):
     mark("enter")
     if mode=='before':os._exit(71)
@@ -29,6 +47,12 @@ def wrapped(*a,**kw):
 mp.setattr(write_file_tool,'func',wrapped)
 gen=h._StateAwareModel._generate
 def generate(*a,**kw):
+    if os.environ.get("P1_TRACE"):
+        for message in a[1] if len(a)>1 else kw["messages"]:
+            if isinstance(message,h.ToolMessage) and message.tool_call_id == "call_hitl_1":
+                content = str(message.content)
+                category = "unknown" if "execution is unknown" in content else "not-executed" if "was not executed" in content else "other"
+                mark("model "+category)
     if not first:
         mark("model read only")
         return h.ChatResult(generations=[h.ChatGeneration(message=h.AIMessage(content="status"))])
@@ -45,6 +69,11 @@ with h.patch(h._MODEL_PATCH,new=h._fake_model), h.TestClient(app) as c:
         h._wait_run_status(c,tid,rid,"waiting_for_input")
         req=h._approval_request_id(c,tid,'call_hitl_1')
         (root/'state').write_text(json.dumps([dict(c.cookies),csrf,tid,req]))
+        if mode == "normal":
+            a=h._resume(c,csrf,tid,"reject",request_id=req)
+            assert a.status_code == 200
+            assert h._wait_run_terminal(c,tid,a.json()['run_id'])['status'] == "success"
+            sys.exit(0)
         a=h._resume(c,csrf,tid,"approve",request_id=req)
         print("resume",a.status_code,flush=True)
         print(h._wait_run_terminal(c,tid,a.json()['run_id'])['status'])
@@ -62,7 +91,12 @@ with h.patch(h._MODEL_PATCH,new=h._fake_model), h.TestClient(app) as c:
             else:
                 a=h._resume(c,csrf,tid,act,request_id=req)
             print("attempt",act,a.status_code,a.json().get("detail"),flush=True)
-            if a.status_code==200:h._wait_run_terminal(c,tid,a.json()["run_id"])
+            if a.status_code==200:
+                terminal=h._wait_run_terminal(c,tid,a.json()["run_id"])
+                if os.environ.get("P1_TRACE"):
+                    assert terminal["status"] == "success"
+            elif os.environ.get("P1_TRACE"):
+                raise AssertionError((act,a.status_code))
             inspect()
         print((root/'events').read_text())
         print('TOOL',[(m.get('status'),str(m.get('content'))[:290]) for m in c.get(f'/api/threads/{tid}').json()['values']['messages'] if m['type']=='tool'])
