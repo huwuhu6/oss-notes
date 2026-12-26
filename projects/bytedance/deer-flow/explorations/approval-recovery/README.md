@@ -126,6 +126,10 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 ## P6 最小对照
 
+2026-12-27 选题核对。主线 288f311 的普通线程仍在[消费等待后挂接 Worker](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/services.py#L3524-L3553)。找不到等待记录时，批准返回 409，全拒绝还需核对当前请求。开放的 [#9834](https://github.com/bytedance/deer-flow/pull/9834) 在 [0580d3a](https://github.com/bytedance/deer-flow/commit/0580d3a149c50ad350e75edb2f83e66dffbab7b7) 恢复的是托管协调 Worker 的等待状态。可参考其对原中断、请求集合与 `__resume__` 的检查，普通线程没有同一套协调执行记录。尚未在新基线复跑。
+
+另一个待证伪的边界是[消费时只查最近五条 Run](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/runtime/runs/manager.py#L1722-L1729)。若连续 admit 退出产生的错误行一直保留，连同本次新建的 R2，可能挤出仍在等待的 R1。比较 R1 排第 5 和第 6 时的实际查询结果与批准响应，先确认正常准入路径能形成该历史。
+
 R1 是原工具批次所在的 Run，R2 是收到批准请求后新建的恢复 Run。以 C 为唯一审批工具。对照先读 [probe.py](experiments/crash-matrix/probe.py) 的 consume 包装函数：admit 在调用 mark_approval_answered 前退出，consume 在它成功返回后退出。两者都已经创建 R2。
 
 | 注入点 | 退出时 R1 / R2 | 重启清理后 R1 / R2 | 新消息 → 批准 | 最终文件 |
