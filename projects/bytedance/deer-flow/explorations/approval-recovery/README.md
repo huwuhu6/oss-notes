@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P2 批准在哪一步消失，主动刷盘能保留什么 | [原版与刷盘对照](experiments/single-tool/README.md#p2-原版审批与事件对照) · [结论](#p2-审批行与事件) | 53d6666，Gateway + SQLite + Journal 缓冲 |
 | P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
 | P3–P5、P10 是短暂冲突还是重启后仍阻塞 | [矩阵说明](experiments/crash-matrix/README.md) · [汇总](experiments/crash-matrix/matrix.csv)，比较 live / early / worker | 64c63b1，接口与进程退出，未测 UI |
 | P1、P7 同时审批是否会混淆工具 | [双工具说明](experiments/approval-controls/README.md#p1-与-p7-双工具复测) · [轨迹](experiments/approval-controls/mixed-53d6666.jsonl) | 53d6666 + 第二版候选，Full/Delta，8 组进程实验 |
@@ -32,7 +33,18 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 [候选实验](experiments/single-tool/candidate-50aa5d2.patch)在 audit 行拒绝时把 prior_authorization 与 reject 一起保存，保留禁止未经授权重试的提示。只读旧 decision 会漏掉 after-repeat 的 reject → reject。统一删掉未执行文案会丢失普通拒绝的明确信息。当前方案需检查 response 的既有用途、并发读改写和多工具边界。未证明外部幂等，也不能恢复此前已被覆盖且无标记的记录。
 
-**50aa5d2 · P2**　测试夹具默认运行事件在内存，空表不能用于判断。改用 db 后，候选版两种模式的 after-repeat 在三次采样中分别有 6、8、23 条总事件，对应审批事件为空、为空、仅 reject。审批表同步观察到 approve、reject、reject。普通拒绝能读到 reject。缓冲未刷新仅为推测，尚缺未打补丁的 db 对照，不能推断全部审计历史丢失。
+**50aa5d2 · P2**　测试夹具默认运行事件在内存，空表不能用于判断。改用 db 后，候选版两种模式的 after-repeat 在三次采样中分别有 6、8、23 条总事件，对应审批事件为空、为空、仅 reject。审批表同步观察到 approve、reject、reject。普通拒绝能读到 reject。同版本原版未跑，后续在 53d6666 补齐原版对照。
+
+### P2 审批行与事件
+
+**53d6666 原版，同一请求有两处独立变化。** 工具写入 ok 后进程退出，批准已在审批表，批准事件尚在内存。重启拒绝会更新原行。最终只查这两处，结果与首次拒绝一样，都只见 reject。[6 组原版快照与 4 组缓冲对照](experiments/single-tool/README.md#p2-原版审批与事件对照)在 Full、Delta 一致。
+
+1. [record_decision](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/packages/harness/deerflow/approvals/runtime.py#L85-L102) 仅在没有旧行时创建 audit 行。[finish](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/packages/harness/deerflow/approvals/store.py#L119-L134) 允许更新 consumed 行，按同一 request_id 和归属范围更新 decision 并提交。重启拒绝把 approve 改成 reject。
+2. 数据库提交后才调 [record_middleware](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/packages/harness/deerflow/runtime/journal.py#L1685-L1739)。本次在所属循环直接走 [_put](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/packages/harness/deerflow/runtime/journal.py#L1273-L1287)，返回时批准事件已在缓冲，2 条未达 20 条阈值。写后退出时库里无批准事件。批准后主动等待 [flush](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/packages/harness/deerflow/runtime/journal.py#L1823-L1835) 则重启拒绝后两条事件都在，审批行仍是 reject。
+
+[引入审批的 PR #8033](https://github.com/bytedance/deer-flow/pull/8033) 提到持久化审批决定，未明确承诺逐次历史。P1 的历史授权标记用于提示，不能还原动作序列。仅凭两张表不能断言其他存储没有批准痕迹，也不能从批准推断工具执行成功。
+
+**方案边界**　若要求保留每次决定，单独刷盘仍有 finish 提交到事件写入之间的退出窗口，且事件后端可为内存。候选是在审批事务内记录决定变更，先区分真实新决定与恢复重放，再验证重复拒绝、撤销授权和线程删除。若只要求当前决定，需先确认用户从哪里查看历史，避免提前引入新表。
 
 ### 历史矩阵与单工具对照
 

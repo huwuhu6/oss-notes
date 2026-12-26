@@ -1,5 +1,7 @@
-# DeerFlow 交接｜P1 已提 PR
+# DeerFlow 交接｜P2 审批历史
 
-2026-12-26 · [看板 P1](board.md) · [Issue #9821](https://github.com/bytedance/deer-flow/issues/9821) · [PR #9822](https://github.com/bytedance/deer-flow/pull/9822)。发布时两者 Open，PR 非草稿。以 Fork 分支 fix/replayed-approval-outcome 的 bb1187a 为准，勿叠加旧补丁。[验证和复跑入口](../explorations/approval-recovery/experiments/single-tool/README.md#pr-9822-验证)。
+2026-12-26 · [看板 P2](board.md) · [源码与结论](../explorations/approval-recovery/README.md#p2-审批行与事件) · [复跑](../explorations/approval-recovery/experiments/single-tool/README.md#p2-原版审批与事件对照)
 
-**下一步** 先核对 PR 最新 head、CI 和评论。若需修改，保持首次拒绝、重复崩溃、线程授权撤销和混合审批对照。6 组重叠提交只测单 Gateway。审批决定覆盖和事件持久化属于 P2，未随 P1 解决。
+53d6666 原版的单 Gateway、SQLite 实验中，批准事件在写后崩溃时未落库，重启拒绝又覆盖同一审批行。主动刷盘只保住事件。P1 [#9822](https://github.com/bytedance/deer-flow/pull/9822) 单独跟进。
+
+下一步沿 journal_probe.py 的 default 场景，按同一 request_id 检查写后退出和重启拒绝后的恢复输入、Checkpoint 及其 writes，区分内部可恢复与接口可查询。只保存匹配结果，不归档原始输入。尚不能判定所有历史丢失。

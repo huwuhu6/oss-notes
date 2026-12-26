@@ -65,3 +65,35 @@ done
 ## PR 9822 验证
 
 2026-12-26 · [Issue #9821](https://github.com/bytedance/deer-flow/issues/9821) · [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) · [提交 bb1187a](https://github.com/huwuhu6/deer-flow/commit/bb1187a492a7bf95824794ef8163e35f0bb0e080)。复测直接检出该提交，不再叠加候选补丁。沿用[双工具命令](../approval-controls/README.md#p1-与-p7-双工具复测)中启动 Python 的三条命令，基线与依赖同 53d6666。对照原版只移入该提交的测试文件，运行 -k 'reject_replayed or replayed_mixed'，普通拒绝通过，其余 5 项失败。正式版审批两套共 155 通过，1 条 Starlette 弃用警告。make lint 与 git diff --check 通过。[单工具 8 组](after-bb1187a.jsonl)和[双工具 8 组](../approval-controls/mixed-bb1187a.jsonl)通过。单实例重叠提交是送审版验证，未在正式版重跑。
+
+## P2 原版审批与事件对照
+
+2026-12-26，干净的 [53d6666](https://github.com/bytedance/deer-flow/commit/53d66663edba77954d1c006e9d9a656911928335)，Linux、Python 3.12.16，依赖按该提交的 backend/uv.lock 和[环境说明](../../../../workspace/environment.md)安装。复制本目录到仓库外，DF 为独立检出绝对路径。两条命令均使用模型替身、真实 Gateway TestClient、本地文件和 SQLite，run_events 设为 db。
+
+```bash
+set -eu
+test "$(git -C "$DF" rev-parse HEAD)" = 53d66663edba77954d1c006e9d9a656911928335
+test -z "$(git -C "$DF" status --porcelain)"
+py="$DF/backend/.venv/bin/python"
+"$py" audit.py "$DF" not-executed
+"$py" journal_probe.py "$DF" not-executed
+```
+
+[原版快照](db-53d6666.jsonl)沿用上面的 audit.py，6 组通过。Full 和 Delta 各自的结果如下。事件列只看 middleware:tool_approval，各次采样按进程退出顺序排列。
+
+| 场景 | 审批行 decision | 审批事件 | 文件 |
+|---|---|---|---|
+| normal 首次拒绝 | reject | reject | 无 |
+| before 写前退出、重启拒绝 | approve → reject | 空 → reject | 无 |
+| after-repeat 写后退出、拒绝后再退出、再次拒绝 | approve → reject → reject | 空 → 空 → reject | ok |
+
+[缓冲探针](journal_probe.py)在临时副本的 record_decision 返回后检查所属事件循环、缓冲内的动作和 request_id。default 保留原行为，flush 仅在批准后、进入工具前等待 journal.flush()。两组都在写入并 fsync 后退出 72，随后重启拒绝并追问。每次退出后核对唯一 audit 行为同一请求、状态 consumed，并检查所有审批事件的请求 ID。每组工具只进入一次，文件均为 ok。
+
+[4 组结果](journal-53d6666.jsonl)中 trace 的 2/20 为缓冲总条数与阈值。snapshots 每项为 [审批行决定, 已持久化的审批事件列表]。若批准只丢在未刷盘窗口，主动刷盘应保留批准事件，同时不改变审批行覆盖。Full、Delta 均符合预期。
+
+| 处理 | 写后退出 | 重启拒绝并正常结束 |
+|---|---|---|
+| default | approve，事件空 | reject，事件仅 reject |
+| flush | approve，事件有 approve | reject，事件有 approve、reject |
+
+只测单 Gateway 进程退出。探针读取私有字段，依赖上述版本。主动刷盘用于定位时序，未测刷盘失败、并发和性能。

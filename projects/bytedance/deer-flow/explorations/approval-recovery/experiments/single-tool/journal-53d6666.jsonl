@@ -1,0 +1,4 @@
+{"case": "full-default", "trace": ["buffer approve 2/20", "enter", "written 2", "buffer reject 2/20"], "snapshots": [["approve", []], ["reject", ["reject"]]]}
+{"case": "full-flush", "trace": ["buffer approve 2/20", "flushed approve", "enter", "written 2", "buffer reject 2/20"], "snapshots": [["approve", ["approve"]], ["reject", ["approve", "reject"]]]}
+{"case": "delta-default", "trace": ["buffer approve 2/20", "enter", "written 2", "buffer reject 2/20"], "snapshots": [["approve", []], ["reject", ["reject"]]]}
+{"case": "delta-flush", "trace": ["buffer approve 2/20", "flushed approve", "enter", "written 2", "buffer reject 2/20"], "snapshots": [["approve", ["approve"]], ["reject", ["approve", "reject"]]]}
