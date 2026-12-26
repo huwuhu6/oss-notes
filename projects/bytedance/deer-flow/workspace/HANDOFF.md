@@ -1,7 +1,9 @@
-# DeerFlow 交接｜P1 恢复拒绝后的工具消息
+# DeerFlow 交接｜P1 双工具与授权撤销
 
-2026-12-26 · 先读[看板 P1](board.md)和[审批专题](../explorations/approval-recovery/README.md#p1-p2执行结果未知)。本阶段固定在 50aa5d2。原版写入 ok 后崩溃，重启拒绝旧审批，恢复轮和下一轮模型输入都称未执行。候选补丁在两种存储模式下均保留普通拒绝语义，曾批准的调用返回结果未知。未向上游提交。
+2026-12-26 · [看板 P1](board.md) · [方案取舍](../explorations/approval-recovery/README.md#p1-p2执行结果未知) · [第二版与命令](../explorations/approval-recovery/experiments/single-tool/README.md#53d6666-第二版候选)。用 53d6666 干净检出加对应实验补丁，避免叠加 50aa5d2 的第一版。尚未向 DeerFlow 提交。
 
-**下一步**先审查同一请求的 audit.response 读写方。用[实验目录](../explorations/approval-recovery/experiments/single-tool/README.md#p1-与-p2复测-50aa5d2)的补丁恢复现场，查 ApprovalStore.finish、审批 API 和调用方是否依赖原 response 内容，判断保留标记是否会覆盖数据。对照必须包含 after-repeat，单看上一次 decision 会在第二次重启时失效。继续开发前核对上游变化和重复 PR。
+同一暂停需要一次交齐，允许不同决定。恢复只处理仍待决的项。双工具实验中同时批准后 A 已存回执，B 写完退出，恢复仍能保留 A 成功、B 未知。原先的异常回退在撤销线程授权后会误报未执行，已补图级回归。
 
-P2 只有候选版的数据库事件快照，尚未定位事件缺失阶段。P6 恢复入口仍在[三组对照](../explorations/approval-recovery/README.md#p6-最小对照)，不要据残留审批自动重放。有关环境见[环境说明](environment.md)。
+**下一步**沿 Gateway 的 mark_approval_answered 和运行准入检查同一个 request_id 能否有两个并发写入者。区分同批各自独立的工具与同一请求的冲突。只为能复现的竞争扩大修改范围。准备 PR 前复核当前上游和异常提示范围。
+
+P2 独立保留，未定位事件持久化缺口，不能从 P1 推断审计历史全部丢失。P6 见[三组对照](../explorations/approval-recovery/README.md#p6-最小对照)。[环境说明](environment.md)

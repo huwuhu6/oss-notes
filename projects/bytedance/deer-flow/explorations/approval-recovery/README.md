@@ -1,6 +1,6 @@
 # 审批恢复｜P1–P10、T3–T4
 
-任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）。P1 单工具另测 [50aa5d2](https://github.com/bytedance/deer-flow/commit/50aa5d2b91004af5021894b69558e3394dd8a222)，未复跑整个矩阵。
+任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）。P1 单工具另测 [50aa5d2](https://github.com/bytedance/deer-flow/commit/50aa5d2b91004af5021894b69558e3394dd8a222)，另在 53d6666 上验证 P1 双工具恢复，未复跑整个旧矩阵。
 
 ## 实验索引
 
@@ -8,6 +8,7 @@
 |---|---|---|
 | P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
 | P3–P5、P10 是短暂冲突还是重启后仍阻塞 | [矩阵说明](experiments/crash-matrix/README.md) · [汇总](experiments/crash-matrix/matrix.csv)，比较 live / early / worker | 64c63b1，接口与进程退出，未测 UI |
+| P1、P7 同时审批是否会混淆工具 | [双工具说明](experiments/approval-controls/README.md#p1-与-p7-双工具复测) · [轨迹](experiments/approval-controls/mixed-53d6666.jsonl) | 53d6666 + 第二版候选，Full/Delta，8 组进程实验 |
 | P1 模型看到什么，P2 独立事件是否保留批准 | [复跑说明](experiments/single-tool/README.md#p1-与-p2复测-50aa5d2) · [原版](experiments/single-tool/before-50aa5d2.jsonl) · [候选版](experiments/single-tool/after-50aa5d2.jsonl) · [事件](experiments/single-tool/db-50aa5d2.jsonl) | 50aa5d2，Gateway 进程退出、模型输入、SQLite |
 | P1、P2 拒绝清理后，文件和审批记录是否一致 | [单工具](experiments/single-tool/README.md)直接拒绝；[四工具](experiments/crash-matrix/results.json)查 before / after，拒绝前先尝试批准 | 64c63b1，Gateway + 文件；四工具另有 6472fc7 复测 |
 | P7 正常混合审批会执行哪些工具 | [approval-controls](experiments/approval-controls/README.md) 的 mixed1 | 关联 64c63b1，直接图调用，计数无版本戳 |
@@ -20,6 +21,10 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 [早期对照与调用记录](experiments/approval-controls/README.md)分开保存了正常单项/混合审批、等待中取消和直接图调用。直接图的 C 标记有两条，无法从计数还原恢复命令。以下 Gateway 结论只适用于对应注入点与请求序列。
 
 ## P1-P2：执行结果未知
+
+**53d6666 · P1 方案复核**　[Gateway](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/hitl_approval.py#L321-L371)按当前待决集合校验数量和两种 ID，再按 interrupt 分发。前端逐项选择、整批提交。单交或错配均 422，完整逆序提交成功。批次内各工具独立保存决定和结果。只按整批是否恢复来提示未知会误伤未获批准的项。只读 __resume__ 也不能证明实际执行。保留按审批 request_id 判断的方案。
+
+[审批 API](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/tool_approvals.py#L45-L70)只返回 live 请求和授权的 payload，答复接口限定 live。audit 行初始 response 为空。第二版仅在 audit 的拒绝路径合并标记，保留原有 JSON 键。读取和更新仍是两次操作，未证明同一请求并发写入时不会覆盖。授权撤销是独立反例：第一次 approve_thread 执行后撤销，再恢复中断快照拒绝，finish 拒绝修改 revoked 行，旧候选的异常回退声称未执行。第二版把普通提示限定为本次，审批服务异常时提示此前结果未知，保留 revoked 和禁止自行重试。该异常提示也覆盖初次服务故障，不代表此前必有授权。
 
 **50aa5d2 · P1**　原版 after 实际写入 ok，恢复拒绝和普通追问两次模型输入均称未执行。ApprovalRuntime.record_decision 先记录批准，handler 才执行。恢复拒绝时 ApprovalStore.finish 允许更新 consumed 行，middleware.denial 固定输出未执行。before、after 都缺回执，授权本身无法区分外部效果。
 
@@ -106,7 +111,7 @@ python verify.py "$lab/next.jsonl"
 
 ## 其他边界
 
-P7 有正常混合审批对照，尚未验证多项审批部分执行时崩溃。P8–P9、T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
+P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8–P9、T3–T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
 
 ## 源码与证据定位
 

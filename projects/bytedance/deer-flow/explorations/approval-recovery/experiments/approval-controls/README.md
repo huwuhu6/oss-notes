@@ -30,3 +30,31 @@ cat "$lab/direct/calls"
 ```
 
 最后一组只建立故障现场。若已另行决定验证恢复策略，应从同一故障现场复制独立目录。脚本的 restart 分支传入 None，resume 分支重新提交决定。不能把二者或重复调用混入同一次计数。不要上传数据库。
+
+## P1 与 P7 双工具复测
+
+2026-12-26 · [53d6666](https://github.com/bytedance/deer-flow/tree/53d66663edba77954d1c006e9d9a656911928335) 加[第二版候选](../single-tool/candidate-53d6666.patch)。与旧矩阵分开读。[脚本](mixed.py)使用真实 Gateway、SQLite、两个追加文件和上游模拟模型。每个场景从新数据库开始。模型输入里的 OK 有时包在 deerflow_tool_meta 中，脚本同时检查状态和内容。
+
+在仓库外复制 experiments 下的两个目录，使用[独立环境](../../../../workspace/environment.md)。DF 为干净的上游检出绝对路径。从复制的 approval-controls 目录执行，补丁只应用一次。与 50aa5d2 的后端锁文件相同，实测依赖同[单工具复测](../single-tool/README.md#p1-与-p2复测-50aa5d2)。
+
+```bash
+set -eu
+test "$(git -C "$DF" rev-parse HEAD)" = 53d66663edba77954d1c006e9d9a656911928335
+test -z "$(git -C "$DF" status --porcelain)"
+git -C "$DF" apply "$PWD/../single-tool/candidate-53d6666.patch"
+py="$DF/backend/.venv/bin/python"
+"$py" mixed.py "$DF"
+"$py" ../single-tool/p1.py "$DF" unknown
+(cd "$DF/backend" && PYTHONPATH="$DF/backend/packages/harness:$DF/backend/packages/extension-api:$DF/backend:$DF/backend/tests" "$py" -m pytest -q tests/test_tool_approval.py tests/test_hitl_approval_api.py)
+```
+
+[逐组结果](mixed-53d6666.jsonl)中的 1、2 对应 A、B。approved 是重点观察的工具编号，both 同时批准两项。每组先分别单交一项，再交换两项的 request_id，均断言 422、原暂停不变且无新 Run。最后按 B、A 顺序完整提交。pending 取自线程接口，model 按工具编号排序。write 在文件写入并 fsync 后记录。所有生效文件都断言内容恰好为 ok，未批准的文件不存在。
+
+| 场景 | 注入点 | 恢复时待决 | 最终模型输入 A / B |
+|---|---|---|---|
+| normal | 批 A 拒 B，正常完成 | 无需恢复 | 成功 / 本次未执行 |
+| settled | 等 B 的拒绝消息写入 Writes，再让 A 写完后退出 72 | A | 未知 / 本次未执行 |
+| crash | 延迟 A 的拒绝记录，B 写完退出 72，恢复全拒绝，B 拒绝决定保存后再次退出 73 | 首次恢复 A、B，第二次以实际 pending 为准 | 本次未执行 / 未知 |
+| both | 都批准，等 A 的成功消息写入 Writes，再让 B 写完退出 72 | B | 成功 / 未知 |
+
+通过 AsyncSqliteSaver.aput_writes 返回后的信号控制顺序。恢复只拒绝仍在等待的项目。仅覆盖上述时序，不推断任意并发下的执行次数。撤销授权用图快照测试，未通过浏览器或真实外部服务验证。

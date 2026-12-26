@@ -43,3 +43,9 @@ git -C "$DF" apply "$PWD/candidate-50aa5d2.patch"
 [check.py](check.py) 观察模拟模型输入中的工具消息，崩溃组分别记录恢复轮和普通追问。恢复模型固定只读，不能推断真实模型重试概率。脚本内的 decision 轨迹来自测试探针，与数据库审计事件分开读。每组临时数据自动清理。
 
 仅将补丁中的 tests/test_tool_approval.py 改动放回原版，运行 `-k reject_replayed`，approve、edit、approve_thread 三组在未知消息断言处失败，reject 通过。完整补丁下四组通过。两份审批测试合计 153 通过，含这四组，另有一条 Starlette 弃用警告。图测试恢复中断快照，独立进程实验验证真实退出窗口。
+
+## 53d6666 第二版候选
+
+[实验补丁](candidate-53d6666.patch) · [单工具结果](after-53d6666.jsonl) · [命令、双工具注入点和逐组结果](../approval-controls/README.md#p1-与-p7-双工具复测)。单工具 8 组模型分类、进入次数、最终文件与第一版一致。审批服务异常时保留当前拒绝和禁止未经授权重试的行为，说明无法确认更早的执行。图级测试在 approve_thread 执行后撤销授权，再重放相同暂停。第一版在 unknown 断言失败，第二版校验 revoked 状态不变且没有新增调用。仅用图快照模拟该撤销场景。
+
+两份审批测试最终 155 项通过，1 条 Starlette 弃用警告。Ruff check、format --check 与 git diff --check 通过。
