@@ -49,3 +49,19 @@ git -C "$DF" apply "$PWD/candidate-50aa5d2.patch"
 [实验补丁](candidate-53d6666.patch) · [单工具结果](after-53d6666.jsonl) · [命令、双工具注入点和逐组结果](../approval-controls/README.md#p1-与-p7-双工具复测)。单工具 8 组模型分类、进入次数、最终文件与第一版一致。审批服务异常时保留当前拒绝和禁止未经授权重试的行为，说明无法确认更早的执行。图级测试在 approve_thread 执行后撤销授权，再重放相同暂停。第一版在 unknown 断言失败，第二版校验 revoked 状态不变且没有新增调用。仅用图快照模拟该撤销场景。
 
 两份审批测试最终 155 项通过，1 条 Starlette 弃用警告。Ruff check、format --check 与 git diff --check 通过。
+
+## 53d6666 送审复核
+
+[送审补丁](review-53d6666.patch)与第二版的生产代码相同。混合审批测试放宽普通拒绝的措辞断言，以便在原版上精确失败于 B 未报告未知。仅应用测试改动后运行 `-k 'reject_replayed or replayed_mixed'`，原版 5 失败、1 通过，候选版 6 通过。原版运行 `p1.py "$DF" not-executed` 获得[8 条对照](before-53d6666.jsonl)。候选版沿用前一节的 155 项审批测试，调整后重跑新增 6 项和 make lint。
+
+[并发脚本](overlap.py)在同一个 Gateway 中暂停首个请求的 finish，提交同 ID 的第二份响应。[六条记录](overlap-53d6666.jsonl)中第二次都是 409，只有首次进入 finish。仅限单实例，不能证明跨 Worker 原子性。将脚本复制至仓库外，PROBE 指向复制后的文件，在已应用送审补丁的 backend 目录分别启动进程，模式不能在进程内切换。
+
+```bash
+for mode in full delta; do
+  PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests" .venv/bin/python "$PROBE" "$mode"
+done
+```
+
+## PR 9822 验证
+
+2026-12-26 · [Issue #9821](https://github.com/bytedance/deer-flow/issues/9821) · [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) · [提交 bb1187a](https://github.com/huwuhu6/deer-flow/commit/bb1187a492a7bf95824794ef8163e35f0bb0e080)。复测直接检出该提交，不再叠加候选补丁。沿用[双工具命令](../approval-controls/README.md#p1-与-p7-双工具复测)中启动 Python 的三条命令，基线与依赖同 53d6666。对照原版只移入该提交的测试文件，运行 -k 'reject_replayed or replayed_mixed'，普通拒绝通过，其余 5 项失败。正式版审批两套共 155 通过，1 条 Starlette 弃用警告。make lint 与 git diff --check 通过。[单工具 8 组](after-bb1187a.jsonl)和[双工具 8 组](../approval-controls/mixed-bb1187a.jsonl)通过。单实例重叠提交是送审版验证，未在正式版重跑。

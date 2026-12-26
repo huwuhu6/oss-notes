@@ -1,10 +1,10 @@
 # DeerFlow 研究看板
 
-2026-12-26 · 当前主线 P1。最新候选复测 53d6666，原多工具矩阵仍限 64c63b1 和 6472fc7。#9740 的 Review 优先级 P1、P2 均归 P11。
+2026-12-26 · 当前主线 P1。PR #9822 基于 53d6666，原多工具矩阵仍限 64c63b1 和 6472fc7。#9740 的 Review 优先级 P1、P2 均归 P11。
 
 | 编号 | 问题 | 状态 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|
-| P1 | 已写文件却报告未执行 | 研究中 | 53d6666 第二版保留逐请求标记，补充授权撤销回退与混合审批测试，未提 PR | 提交前复核同一请求竞争和异常提示范围 | [证据](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
+| P1 | 已写文件却报告未执行 | 待推进 | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 已提交，bb1187a，等待审查 | 核实 CI、评论及最新提交 | [验证](../explorations/approval-recovery/experiments/single-tool/README.md#pr-9822-验证) |
 | P2 | Reject 覆盖 Approve | 待推进 | 候选版 db 模式下，崩溃后审批表有 approve，独立审批事件未见 approve | 用原版 audit.py 对照，再定位 journal 入队和持久化时点 | [快照](../explorations/approval-recovery/experiments/single-tool/db-50aa5d2.jsonl) |
 | P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
 | P6 | 消费等待与图进度不同步 | 待推进 | admit 与 consume 的 R2 均被清理，只有前者 R1 仍在等待 | 先核对上游和关联 PR，再用三组对照检查能否证明尚未执行 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |

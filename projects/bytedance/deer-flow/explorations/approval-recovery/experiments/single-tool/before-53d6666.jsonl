@@ -1,0 +1,8 @@
+{"case": "full-normal", "bytes": 0, "entries": 0, "decisions": ["None -> reject"], "model": ["not-executed"]}
+{"case": "full-before", "bytes": 0, "entries": 1, "decisions": ["None -> approve", "approve -> reject"], "model": ["not-executed", "not-executed"]}
+{"case": "full-after", "bytes": 2, "entries": 1, "decisions": ["None -> approve", "approve -> reject"], "model": ["not-executed", "not-executed"]}
+{"case": "full-after-repeat", "bytes": 2, "entries": 1, "decisions": ["None -> approve", "approve -> reject", "reject -> reject"], "model": ["not-executed", "not-executed"]}
+{"case": "delta-normal", "bytes": 0, "entries": 0, "decisions": ["None -> reject"], "model": ["not-executed"]}
+{"case": "delta-before", "bytes": 0, "entries": 1, "decisions": ["None -> approve", "approve -> reject"], "model": ["not-executed", "not-executed"]}
+{"case": "delta-after", "bytes": 2, "entries": 1, "decisions": ["None -> approve", "approve -> reject"], "model": ["not-executed", "not-executed"]}
+{"case": "delta-after-repeat", "bytes": 2, "entries": 1, "decisions": ["None -> approve", "approve -> reject", "reject -> reject"], "model": ["not-executed", "not-executed"]}

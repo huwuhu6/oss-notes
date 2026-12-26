@@ -22,6 +22,8 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 ## P1-P2：执行结果未知
 
+**P1 正式提交**　[PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 的 [bb1187a 验证](experiments/single-tool/README.md#pr-9822-验证)取代送审草稿。先说明本次拒绝或审批处理失败，再说明执行结果，用户反馈仍在工具消息中。撤销授权时不能推断服务宕机。仅保留逐请求历史标记，完整审计交给 P2。
+
 **53d6666 · P1 方案复核**　[Gateway](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/hitl_approval.py#L321-L371)按当前待决集合校验数量和两种 ID，再按 interrupt 分发。前端逐项选择、整批提交。单交或错配均 422，完整逆序提交成功。批次内各工具独立保存决定和结果。只按整批是否恢复来提示未知会误伤未获批准的项。只读 __resume__ 也不能证明实际执行。保留按审批 request_id 判断的方案。
 
 [审批 API](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/tool_approvals.py#L45-L70)只返回 live 请求和授权的 payload，答复接口限定 live。audit 行初始 response 为空。第二版仅在 audit 的拒绝路径合并标记，保留原有 JSON 键。读取和更新仍是两次操作，未证明同一请求并发写入时不会覆盖。授权撤销是独立反例：第一次 approve_thread 执行后撤销，再恢复中断快照拒绝，finish 拒绝修改 revoked 行，旧候选的异常回退声称未执行。第二版把普通提示限定为本次，审批服务异常时提示此前结果未知，保留 revoked 和禁止自行重试。该异常提示也覆盖初次服务故障，不代表此前必有授权。

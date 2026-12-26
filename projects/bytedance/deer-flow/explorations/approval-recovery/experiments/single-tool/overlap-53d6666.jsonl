@@ -1,0 +1,6 @@
+{"mode": "full", "first": "approve", "second": "reject", "http": 409, "finish": ["approve"], "terminal": "success"}
+{"mode": "full", "first": "reject", "second": "approve", "http": 409, "finish": ["reject"], "terminal": "success"}
+{"mode": "full", "first": "reject", "second": "reject", "http": 409, "finish": ["reject"], "terminal": "success"}
+{"mode": "delta", "first": "approve", "second": "reject", "http": 409, "finish": ["approve"], "terminal": "success"}
+{"mode": "delta", "first": "reject", "second": "approve", "http": 409, "finish": ["reject"], "terminal": "success"}
+{"mode": "delta", "first": "reject", "second": "reject", "http": 409, "finish": ["reject"], "terminal": "success"}
