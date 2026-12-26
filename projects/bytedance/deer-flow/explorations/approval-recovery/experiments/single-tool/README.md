@@ -66,6 +66,8 @@ done
 
 2026-12-26 · [Issue #9821](https://github.com/bytedance/deer-flow/issues/9821) · [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) · [提交 bb1187a](https://github.com/huwuhu6/deer-flow/commit/bb1187a492a7bf95824794ef8163e35f0bb0e080)。复测直接检出该提交，不再叠加候选补丁。沿用[双工具命令](../approval-controls/README.md#p1-与-p7-双工具复测)中启动 Python 的三条命令，基线与依赖同 53d6666。对照原版只移入该提交的测试文件，运行 -k 'reject_replayed or replayed_mixed'，普通拒绝通过，其余 5 项失败。正式版审批两套共 155 通过，1 条 Starlette 弃用警告。make lint 与 git diff --check 通过。[单工具 8 组](after-bb1187a.jsonl)和[双工具 8 组](../approval-controls/mixed-bb1187a.jsonl)通过。单实例重叠提交是送审版验证，未在正式版重跑。
 
+[822736d](https://github.com/huwuhu6/deer-flow/commit/822736d4cdbf5cf0924c1a5be7d1066066ce2dd6) 用名为 task 的测试工具记录调用，分别走首次拒绝和批准执行一次、恢复中断快照后拒绝两条路径。用 1800 字符反馈触发截断，检查 DurableContextMiddleware 捕获的记录和最终渲染文本。将本版 tests/test_tool_approval.py 放到 bb1187a，运行 pytest tests/test_tool_approval.py -k task_denial，两例均失败。修复后两例通过，调用次数分别为 0、1。审批、委派、持久上下文及子任务状态共 291 项通过，含普通取消对照。make lint 与 git diff --check 通过。
+
 ## P2 原版审批与事件对照
 
 2026-12-26，干净的 [53d6666](https://github.com/bytedance/deer-flow/commit/53d66663edba77954d1c006e9d9a656911928335)，Linux、Python 3.12.16，依赖按该提交的 backend/uv.lock 和[环境说明](../../../../workspace/environment.md)安装。复制本目录到仓库外，DF 为独立检出绝对路径。两条命令均使用模型替身、真实 Gateway TestClient、本地文件和 SQLite，run_events 设为 db。

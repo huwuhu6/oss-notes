@@ -4,7 +4,7 @@
 
 | 编号 | 问题 | 状态 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|
-| P1 | 已写文件却报告未执行 | 待推进 | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，bb1187a 的 6 个工作流通过，暂无评论或 Review | 收到审查意见后复核，合并后复盘 | [验证](../explorations/approval-recovery/experiments/single-tool/README.md#pr-9822-验证) |
+| P1 | 已写文件却报告未执行 | 待推进 | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，[822736d](https://github.com/huwuhu6/deer-flow/commit/822736d4cdbf5cf0924c1a5be7d1066066ce2dd6) 已补委派摘要的审批警告 | 跟进新提交 CI 和复审，合并后复盘 | [验证](../explorations/approval-recovery/experiments/single-tool/README.md#pr-9822-验证) |
 | P2 | Reject 覆盖 Approve | 研究中 | 48d4b7e 两模式下，写后崩溃再拒绝，所查审批行、事件、writes 均只见 reject | 讨论保留首次授权或逐次决定，明确撤销、重放和 P1 兼容边界 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
 | P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
 | P6 | 消费等待与图进度不同步 | 待推进 | admit 与 consume 的 R2 均被清理，只有前者 R1 仍在等待 | 先核对上游和关联 PR，再用三组对照检查能否证明尚未执行 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
