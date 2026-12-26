@@ -2,6 +2,7 @@
 
 - **手动写作**：仅当用户明确要求撰写或修订对应内容时才改 `knowledge/` 和 `case-studies/`，包括其中的 README、链接和目录结构。先读 [写作工作流](workflow.md)，遵循 [写作偏好](writing.md)，按需读 [写作示例](writing-examples.md)。
 - **自动维护**：研究中遵循[研究维护工作流](research-workflow.md)，[按进展更新](research-workflow.md#按进展维护)相关实验、专题、看板、交接、上述两个目录外的 README 和 glossary。按阶段集中同步，不等用户提醒。普通问答无需写库。
+- **PR 审查**：提交前先独立自审，再按需查项目经验。确认合并后提炼可复用的检查方法。见[审查与复盘](research-workflow.md#审查与复盘)。
 - 继续研究先读项目 `workspace/HANDOFF.md` 和对应看板行。指定问题直接从看板定位专题。想[重新选题](research-workflow.md#重新选题)时先比较候选，再决定是否切换。
 - DeerFlow 后端需要装依赖时，先看[共享缓存与独立环境](projects/bytedance/deer-flow/workspace/environment.md#共享缓存与独立环境)。可信检出优先用项目的 uv 同步脚本。仅阅读或选题时跳过安装。
 - 首次用 `git clone https://github.com/huwuhu6/oss-notes.git`。已有副本先确认远端、分支和工作区，干净的跟踪分支用 `git pull --ff-only`。保留他人改动。遇到 TLS、认证、无终端或只能读不能推，按[同步与回退](research-workflow.md#同步与回退)处理。

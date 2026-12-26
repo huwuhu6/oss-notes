@@ -22,6 +22,6 @@
 
 ## 接着研究
 
-[短交接](workspace/HANDOFF.md) · [研究看板](workspace/board.md) · [术语](glossary.md) · [实验环境](workspace/environment.md)
+[短交接](workspace/HANDOFF.md) · [研究看板](workspace/board.md) · [术语](glossary.md) · [实验环境](workspace/environment.md) · [审查经验](workspace/review-lessons.md)
 
 本文档描述各次实验固定版本的主 Agent 路径。CP27、CP28 是讲解用编号。不同实验有不同的工具、消息和审批配置。
