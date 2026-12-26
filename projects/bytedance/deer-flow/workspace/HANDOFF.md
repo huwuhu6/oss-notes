@@ -1,7 +1,9 @@
-# DeerFlow 交接｜P2 设计边界
+# DeerFlow 项目交接
 
-2026-12-27 · [看板](board.md) · [历史讨论与结论](../explorations/approval-recovery/README.md#p2-上游设计依据) · [接口复跑](../explorations/approval-recovery/experiments/single-tool/README.md#p2-拒绝结果归属)
+从[研究看板](board.md)按编号或 PR 进入对应专题。准备另开研究时先看[任务关联](board.md#任务关联)。同一专题可并行推进多个问题。
 
-main 288f311 与 PR #9822 的 75d84ee 均把拒绝结果归到处理拒绝的 Run。审批行保留创建 Run，不能当作逐次历史。P1 修正文案并保留曾授权标记，未保留原授权类型。未找到逐次审计约定。
+## 审批恢复的共同约束
 
-未找到依赖原批准类型的内置历史读取方。建议暂缓，若要推动逐次审计，先和维护者确认需求。暂不改 run_id 或全局刷盘策略。未对外发帖。
+- 授权、实际执行和结果持久化分开验证。曾获授权不能证明写入已发生，缺少回执也不能证明工具没有运行。判断能否重新执行时，对照[写入前后退出](../explorations/approval-recovery/README.md#p1-p2执行结果未知)和[等待与消费](../explorations/approval-recovery/README.md#p6-最小对照)。
+- 区分当前有效授权与历史证据。变更审批记录时，检查[授权查询和拒绝后的行为](../explorations/approval-recovery/README.md#p2-保留什么)。复用实验前核对提交，区分原版、候选补丁和 PR 分支。
+- 区分审批行的创建 Run 与拒绝结果所属的 Run。沿用旧实验前查看[P2 上游设计依据](../explorations/approval-recovery/README.md#p2-上游设计依据)和[接口复跑](../explorations/approval-recovery/experiments/single-tool/README.md#p2-拒绝结果归属)。

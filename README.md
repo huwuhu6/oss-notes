@@ -4,7 +4,7 @@
 
 | 项目 | 理解系统 | 回顾探索 | 接着做 |
 |---|---|---|---|
-| [DeerFlow](projects/bytedance/deer-flow/README.md) | [从一次请求开始](projects/bytedance/deer-flow/knowledge/architecture/overview.md) | [研究看板](projects/bytedance/deer-flow/workspace/board.md) | [当前交接](projects/bytedance/deer-flow/workspace/HANDOFF.md) |
+| [DeerFlow](projects/bytedance/deer-flow/README.md) | [从一次请求开始](projects/bytedance/deer-flow/knowledge/architecture/overview.md) | [研究看板](projects/bytedance/deer-flow/workspace/board.md) | [项目交接](projects/bytedance/deer-flow/workspace/HANDOFF.md) |
 
 新项目放在 `projects/<owner>/<repo>/`。先写一条有内容的阅读路径，等遇到独立主题再拆页。正式代码保留在 Fork，需密钥的实验放在私有实验仓库。
 
