@@ -134,6 +134,12 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 **建议范围。** 值得先验证前端提示修正。对 no_pending_approval 先刷新审批数据，只有同一请求仍可见且允许全拒绝时，说明本次无法批准、可放弃本批操作。避免同时显示通用重试提示，不自动拒绝或执行。对照其他标签页已答复、请求已换、刷新失败、普通网络失败和 live 子代理。不能根据 409 断言工具从未执行。[#9502](https://github.com/bytedance/deer-flow/pull/9502)处理协调 Worker 的旧快照，本例普通线程刷新后服务端仍返回审批。对比 da4424c 与 a908bea，改动集中在 GitHub 注册和 Agent 存储，未在新提交重跑。
 
 
+### P10 验收与反例
+
+同一个 no_pending_approval 至少对应三种不同结果。除网页残留外，[正常完成后重复批准](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/backend/tests/test_hitl_approval_api.py#L302-L312)应移除旧卡，[旧拒绝撞上新批](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/backend/tests/test_hitl_approval_api.py#L661-L711)必须保留新卡。a908bea 后端执行 `python -m pytest -q tests/test_hitl_approval_api.py -k 'test_approval_pause_then_approve_executes or test_stale_all_reject_cannot_dismiss_newer_pause'`，Full / Delta 共 4 项通过。前端执行 `node_modules/.bin/rstest run tests/unit/core/threads/hitl-approval.dom.test.tsx`，[31 项现有测试](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/tests/unit/core/threads/hitl-approval.dom.test.tsx#L1318-L1550)通过。只验证原行为，2a4c8f7 的相关审批代码无变化。
+
+优先让服务端明确同批能否提交，前端沿用[读取顺序保护](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L4232-L4280)。正常收尾期间自动更新，就绪后允许用户决定。冲突后用新读核对线程及整批 tool_call_id → request_id。原批仍在不等于只能拒绝。只有服务端确认不能批准且允许全拒绝才收窄操作。无法确认时保留选择并提供重新检查，禁自动重放决定。恢复授权另需证明首次暂停尚未消费，通过 P6 的写入前后反例。
+
 ## P3-P6-P10：审批阻塞
 
 - live：延迟 R1 收尾，GET 可见 C，立即批准 409，收尾后成功。仅接口证据，UI 未测。
