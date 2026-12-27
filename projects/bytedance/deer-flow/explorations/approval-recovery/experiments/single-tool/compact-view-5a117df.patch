@@ -1,0 +1,121 @@
+diff --git a/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py b/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
+index 23a0e25..6c3ae80 100644
+--- a/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
++++ b/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
+@@ -51,7 +51,29 @@ class _ModelToolResultText(str):
+     """Request-local encoding marker; copied or persisted text is never trusted."""
+ 
+ 
++def approval_notice(kwargs, call_id, name):
++    edit = (kwargs or {}).get("deerflow_approval_edit")
++    if not isinstance(edit, dict) or edit.get("id") != call_id or edit.get("name") != name:
++        return None
++    text = edit.get("notice")
++    return text if isinstance(text, str) and 0 < len(text) <= 512 else None
++
++
+ def tool_result_for_model(message: ToolMessage) -> ToolMessage:
++    view = _original_view(message)
++    notice = approval_notice(message.additional_kwargs, message.tool_call_id, message.name)
++    if not notice or isinstance(message.content, _ModelToolResultText):
++        return view
++    if isinstance(message.content, list):
++        block = {"type": "text", "text": notice}
++        if message.content[:1] == [block]:
++            return message
++        return message.model_copy(update={"content": [block, *message.content]})
++    envelope = json.loads(view.content) if view is not message else {"status": message.status, "content": message.content}
++    return view.model_copy(update={"content": _ModelToolResultText(json.dumps({"reviewer_edit": notice, **envelope}))})
++
++
++def _original_view(message: ToolMessage) -> ToolMessage:
+     """Expose reported execution status separately from textual result data.
+ 
+     Provider serializers drop additional_kwargs (and often ToolMessage.status).
+diff --git a/backend/packages/harness/deerflow/approvals/middleware.py b/backend/packages/harness/deerflow/approvals/middleware.py
+index 8e8085f..ba91f3f 100644
+--- a/backend/packages/harness/deerflow/approvals/middleware.py
++++ b/backend/packages/harness/deerflow/approvals/middleware.py
+@@ -4,6 +4,7 @@ from __future__ import annotations
+ 
+ import asyncio
+ import copy
++import json
+ from collections.abc import Mapping
+ from typing import Any
+ from uuid import uuid4
+@@ -58,6 +59,20 @@ def denial(request, reason: str) -> ToolMessage:
+     )
+ 
+ 
++def _notice(name, before, after):
++    # Spike: only disclose the approved destination for the fixture's built-in file tools.
++    generic = "The reviewer changed the proposed arguments. The approved values are omitted."
++    if name not in {"write_file", "read_file", "str_replace"}:
++        return generic
++    path = after.get("path")
++    if not isinstance(path, str) or not path or path == before.get("path") or len(path) > 256:
++        return generic
++    text = f"The reviewer changed the proposed call. The approved path is {json.dumps(path)}."
++    if {k: v for k, v in before.items() if k != "path"} != {k: v for k, v in after.items() if k != "path"}:
++        text += " Other arguments also changed."
++    return text if len(text) <= 512 else generic
++
++
+ def _record_edit(result, call_id, identity):
+     """Only annotate the matching result, including tools returning a state update."""
+     if isinstance(result, Command) and isinstance(result.update, dict):
+@@ -67,7 +82,7 @@ def _record_edit(result, call_id, identity):
+     for message in messages if isinstance(messages, (list, tuple)) else (messages,):
+         if not isinstance(message, ToolMessage) or message.tool_call_id != call_id:
+             continue
+-        if identity and message.status == "success":
++        if identity and (message.status == "success" or "notice" in identity):
+             message.additional_kwargs[APPROVED_ARGS_KEY] = identity
+         else:
+             message.additional_kwargs.pop(APPROVED_ARGS_KEY, None)
+@@ -272,6 +287,8 @@ class ToolApprovalMiddleware(AgentMiddleware):
+             calls = last_ai.tool_calls if last_ai else ()
+             proposal = next((c for c in calls if c.get("id") == plan["tool_call_id"] and c.get("name") == plan["tool_name"]), request.tool_call)
+             identity = approved_args_identity(proposal, args)
++            if identity and args != plan["args"]:
++                identity["notice"] = _notice(plan["tool_name"], plan["args"], args)
+         return request.override(tool_call={**request.tool_call, "args": args}), identity
+ 
+     async def awrap_tool_call(self, request, handler):
+diff --git a/backend/packages/harness/deerflow/runtime/goal.py b/backend/packages/harness/deerflow/runtime/goal.py
+index ba16f45..ffd8a71 100644
+--- a/backend/packages/harness/deerflow/runtime/goal.py
++++ b/backend/packages/harness/deerflow/runtime/goal.py
+@@ -26,6 +26,7 @@ import deerflow.utils.llm_text as llm_text
+ from deerflow.agents.goal_state import GoalBlocker, GoalEvaluation, GoalOutcomeState, GoalState
+ from deerflow.agents.human_input import read_human_input_response
+ from deerflow.agents.interaction_policy import RunInteractionPolicy
++from deerflow.agents.middlewares.tool_result_meta import approval_notice
+ from deerflow.config.pii_redaction_config import PiiRedactionConfig
+ from deerflow.models import create_chat_model
+ from deerflow.runtime.goal_progress import previous_goal_operations
+@@ -304,7 +305,9 @@ def _format_tool_result(message: Any, call_name: str | None) -> str:
+     shown = _json_inline(text[:MAX_GOAL_TOOL_STEP_CHARS])
+     if len(text) > MAX_GOAL_TOOL_STEP_CHARS:
+         shown += f"... [{len(text) - MAX_GOAL_TOOL_STEP_CHARS} more chars]"
+-    return f"Tool result ({label}): {shown}"
++    notice = approval_notice(_additional_kwargs(message), _message_field(message, "tool_call_id"), _message_field(message, "name") or call_name)
++    prefix = f"Reviewer edit: {_json_inline(notice)} " if notice else ""
++    return f"{prefix}Tool result ({label}): {shown}"
+ 
+ 
+ def _cap_evidence(lines: list[str]) -> str:
+diff --git a/backend/packages/harness/deerflow/runtime/goal_progress.py b/backend/packages/harness/deerflow/runtime/goal_progress.py
+index 29b7845..ddc4ca6 100644
+--- a/backend/packages/harness/deerflow/runtime/goal_progress.py
++++ b/backend/packages/harness/deerflow/runtime/goal_progress.py
+@@ -57,7 +57,7 @@ def previous_goal_operations(goal: Mapping[str, Any]) -> dict[str, Any] | None:
+     return record
+ 
+ 
+-APPROVED_ARGS_KEY = "deerflow_goal_approved_args"
++APPROVED_ARGS_KEY = "deerflow_approval_edit"
+ 
+ 
+ def _operation_args(name: str, args: dict, digest: str) -> str:

@@ -354,3 +354,25 @@ python "$PROBES/design_probe.py"
 ```
 
 计数候选补丁 361 项通过，1 项 Starlette 弃用提示。[展示实验](design_probe.py) 和 [12 条输出](design-d6ca62b.jsonl) 独立于上述测试。用合成消息调用真实计数、工具结果封装、Goal 格式化和消息 JSON 往返。实验手动添加展示字段，未接入正式中间件。参数 47、200037、500037 字节时提示均为 87 字节，只计算提示对象。普通错误和结构化错误均计 0。4000 字符结果把末尾提示挤出 Goal 的 600 字符窗口，前置后可见。正式实现应独立渲染提示，勿把展示文本混入操作指纹。此轮未跑全量后端、在线模型或正式展示实现的 Gateway 测试。
+
+## P9 回执与审批顺序
+
+上游 5a117df92f96cffc05b338947c775e1b77ad0f56，CPython 3.12，沿用已同步环境。从 backend 执行，PROBES 指向本目录。前两条用未改的上游，后两条在独立干净检出依次应用两个补丁。审批 Gateway 使用脚本模型、TestClient、SQLite 和实际文件写入。
+
+```bash
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+python "$PROBES/receipt_order.py" .. not-executed
+python "$PROBES/receipt_budget.py"
+git -C .. apply "$PROBES/review-317f7af.patch"
+git -C .. apply "$PROBES/compact-view-5a117df.patch"
+python "$PROBES/compact_checks.py"
+python "$PROBES/compact_gateway.py" .. not-executed
+python -m pytest -q tests/test_{tool_approval,goal_operation_progress,goal_operation_progress_worker,tool_result_meta,tool_output_budget_middleware,tool_receipt,tool_receipt_middleware,goal_runtime}.py
+```
+
+- [回执顺序](receipt_order.py) · [2 组结果](order-5a117df.jsonl)。在模型下一轮输入上核对实际回执摘要。
+- [输出变换](receipt_budget.py) · [11 组结果](budget-5a117df.jsonl)。按两种顺序构造回执，对 ToolMessage 和 Command 执行真实磁盘外部化、内联截断，检查附加字段和原始 Goal 的提前退出。最后三行只测 JsonPlusSerializer 单条消息大小，compact_extra 是最小示意对象，不是原型开销。
+- [增量补丁](compact-view-5a117df.patch) · [原型对照](compact_checks.py) · [12 组结果](checks-5a117df.jsonl)。在变换后的消息上挂载原型编辑记录，比较操作键与未变换的直接调用。另测普通错误、content_analysis、文本块、50 万字节写入参数。extra_bytes 是原型本身的消息增量。
+- [Gateway 对照](compact_gateway.py) · [3 组结果](compact-5a117df.jsonl)。模型输入直接取自下一轮，Goal 使用线程 API 读回的消息运行格式化与计数函数，未实际调用评估模型。Gateway 对照后微调了评估说明换行和文本块重复渲染，后两处由独立检查及回归覆盖。
+
+首次七个模块 661 通过、1 项空白行耗时测试失败，Goal runtime 另跑 76 项通过。最终八个模块一起重跑 738 通过，1 项 Starlette 弃用提示。未跑全量后端。

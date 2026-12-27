@@ -1,0 +1,12 @@
+{"mode": "disk", "stamp": "proposal", "command": false, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "disk", "stamp": "proposal", "command": true, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "disk", "stamp": "approved", "command": false, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "disk", "stamp": "approved", "command": true, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "proposal", "command": false, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "proposal", "command": true, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "approved", "command": false, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "approved", "command": true, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"kind": "error", "goal_notice": true, "model_notice": true, "stored_content_unchanged": true, "extra_bytes": 172}
+{"kind": "analysis", "goal_notice": true, "model_notice": true, "stored_content_unchanged": true, "extra_bytes": 172}
+{"kind": "blocks", "goal_notice": true, "model_notice": true, "stored_content_unchanged": true, "extra_bytes": 173}
+{"kind": "large", "goal_notice": true, "model_notice": true, "stored_content_unchanged": true, "extra_bytes": 202}

@@ -1,0 +1,11 @@
+{"mode": "disk", "stamp": "proposal", "command": false, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "disk", "stamp": "proposal", "command": true, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "disk", "stamp": "approved", "command": false, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": false}
+{"mode": "disk", "stamp": "approved", "command": true, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": false}
+{"mode": "inline", "stamp": "proposal", "command": false, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "proposal", "command": true, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "approved", "command": false, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": false}
+{"mode": "inline", "stamp": "approved", "command": true, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": false}
+{"content_bytes": 10, "full_extra": 50, "compact_extra": 98}
+{"content_bytes": 200000, "full_extra": 200047, "compact_extra": 98}
+{"content_bytes": 500000, "full_extra": 500047, "compact_extra": 98}

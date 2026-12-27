@@ -1,0 +1,2 @@
+{"case": "full-resolve-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "receipts": ["proposal", "proposal"]}
+{"case": "full-noresolve-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "receipts": ["approved", "approved"]}
