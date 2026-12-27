@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 两条编辑能否统一处理 | [批量恢复](#p9-批量恢复) · [实验](experiments/single-tool/README.md#p9-批量恢复) | 317f7af 加候选补丁，真实 Gateway、脚本模型 |
 | P9 审批后如何理解一次操作 | [提议和执行](#p9-提议和执行) · [复现](experiments/single-tool/README.md#p9-提议和执行) | 同一 Run 的结果配对、并发回写和模型读回 |
 | P9 候选版代码和压缩恢复验证 | [完整补丁](experiments/single-tool/review-317f7af.patch) · [审查顺序](#p9-候选补丁审查) | 317f7af，421 项通过、5 组 Gateway、2 组跨进程 |
 | P9 输出变成预览后能否保留实际操作 | [补丁与测试](experiments/single-tool/README.md#p9-分开记录参数和输出) · [方案比较](#p9-独立参数摘要) | 317f7af，5 组 Gateway、234 项定向测试 |
@@ -343,3 +344,20 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 建议保留原始调用和原始结果，将编辑信息关联到这一次工具结果。模型和 [Goal 评估器](https://github.com/bytedance/deer-flow/blob/e70dd912f6ebf0ff35fa0b04689d34bdc35621a1/backend/packages/harness/deerflow/runtime/goal.py#L378-L419) 各自在构造输入时看到 A 改成 B。Goal 计数使用执行参数和原始结果，避免把说明文字差异计成进展。循环检测保留提议用于配对，执行效果按结果记录。批准、尝试和成功要分开，不能从批准 B 推出已写入 B。
 
 [复现实验](experiments/single-tool/README.md#p9-提议和执行) 只用路径演示。现有候选补丁只修正 Goal 计数，参数摘要无法还原 B。下一步验证跨 Run 恢复、失败和编辑信息的保存范围，尤其是大参数和不宜重复展示的值。
+
+## P9 批量恢复
+
+上一节的两个反例不能直接否定原生审批的统一改写。前端合并同批待审批调用，一次提交两条决定。[Gateway 校验后按 interrupt ID 分发](https://github.com/bytedance/deer-flow/blob/317f7af/backend/app/gateway/hitl_approval.py#L360-L371)。测试用一次 POST 先交 C 改 D，再交 A 改 B。两次模型调用分属不同 Run，循环检测第二次进入时没有第一轮的历史。这限定了上节同一 Run 配对反例的适用范围。
+
+| 处理位置 | 两条编辑后的助手调用 | 写入文件 | 第二条被拒绝时写入 |
+| --- | --- | --- | --- |
+| 原候选 | A、C | B、D | B |
+| 随 Command(resume=..., update=...) 一次更新 | B、D | B、D | B |
+| 结果齐备后在 abefore_model 一次更新 | B、D | B、D | B |
+| 按回执展示编辑 | A、C，结果另带 B、D | B、D | B |
+
+Full 和 Delta 的结果相同。实验中的统一更新只测调用改写，未附加原始提议说明，也未处理提供商续接。测试用单会话夹具保留原消息引用，生产实现还需根据当前暂停准确定位消息。
+
+把第二个工具改为审批后、写入前返回错误，三条路径的差异才明显。提前改写留下 D 和错误，D 可以表示批准参数，不能证明已经写文件。只按成功结果改写留下 C 和错误，读者看不出失败对应 D。只对成功结果展示编辑也会漏掉 D。
+
+建议保留原提议，按回执展示批准参数和结果状态。成功操作的计数继续使用已有候选补丁。原生审批暂不需要为同一 Run 的配对问题改动循环检测。路径之外的参数如何限长、哪些可对模型展示，以及缺失回执时的恢复，仍是扩大实现范围前需要解决的问题。

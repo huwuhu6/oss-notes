@@ -328,3 +328,17 @@ uv run python "$PROBES/view_gateway.py" .. not-executed
 - [edit_views.py](edit_views.py) 的 [26 条结果](edit-views-e70dd91.jsonl) 包括 SQLite 新旧快照、LangGraph 并发写回、离线 Responses 请求和 Goal 操作去重。带 previous_response_id 续接时，本地把调用全改成 B 也不会重发调用。取消续接并回放才发送 B。只修改本次结果副本可以随续接发送说明。对于不同提议改成同一 B，直接把说明混入结果会影响去重，除非已有与 B 匹配的原始结果凭据。
 - [paired_views.py](paired_views.py) 的 [8 条结果](paired-views-e70dd91.jsonl) 用合成路径元数据测试按次配对、逆序返回、混合审批、未编辑对照和同一 Run 的循环检测。split 在测试中替换观察函数，保留提议哈希，按执行路径记写入。
 - [view_gateway.py](view_gateway.py) 的 [4 条结果](view-gateway-317f7af.jsonl) 使用 TestClient、SQLite、真实文件工具和脚本模型。模型按编辑提示读回文件，没有提示时读原路径。候选补丁计数正确，但只返回 OK 时读 A 失败。实验在工具结果中附加测试路径信息，仅对请求副本渲染，Full 和 Delta 均读 B 成功。Goal 原始对话格式化结果仍缺 B，显式传入副本才可见。这里只检查格式化文本和离线写入路径推断，没有调用线上模型或执行完整 Goal 判定。
+
+## P9 批量恢复
+
+使用上节 Gateway 的 317f7af 加候选补丁环境，从 backend 分别执行下列脚本。每次创建隔离的 SQLite 和工作目录。真实调用 Gateway 与文件工具，模型使用测试替身，前端只核对源码。实验仅覆盖原生审批、固定两条调用和路径编辑，不处理跨轮 ID 复用。
+
+```bash
+uv run python "$PROBES/batch_probe.py" .. not-executed
+uv run python "$PROBES/batch_boundary.py" .. not-executed
+uv run python "$PROBES/batch_notice.py" .. not-executed
+```
+
+- [批量提交](batch_probe.py) 的 [16 条记录](batch-317f7af.jsonl) 用 raw、pre、post、view 对照原候选、恢复时统一更新、结果返回后统一更新和仅展示编辑。batches 是构造两条中断映射的次数。stored 来自线程 API，model 和 notes 来自下一次脚本模型输入，files 来自文件系统。
+- [边界实验](batch_boundary.py) 的 [4 条记录](boundary-317f7af.jsonl) 观察循环检测使用的作用域和已有记录。stop 在第二条获批后用错误回执替代写入。顶层 status 表示 Run 结束状态，单个工具状态见 results。
+- [批准参数与状态分开展示](batch_notice.py) 的 [2 条记录](notice-317f7af.jsonl) 中，模型收到 B 成功和 D 错误，实际只有 B 文件。注入的错误回执是普通文本，不能直接按 JSON 解析，夹具在没有结构化封装时保留原文作为 content。未测试多模态、无回执或进程崩溃。

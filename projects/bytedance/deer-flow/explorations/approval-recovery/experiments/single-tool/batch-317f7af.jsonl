@@ -1,0 +1,16 @@
+{"case": "full-raw-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "notes": []}
+{"case": "full-raw-reject", "status": "success", "stored": [["A", "C"]], "files": ["B"], "batches": 1, "model": ["A", "C"], "notes": []}
+{"case": "full-pre-edit", "status": "success", "stored": [["B", "D"]], "files": ["B", "D"], "batches": 1, "model": ["B", "D"], "notes": []}
+{"case": "full-pre-reject", "status": "success", "stored": [["B", "C"]], "files": ["B"], "batches": 1, "model": ["B", "C"], "notes": []}
+{"case": "full-post-edit", "status": "success", "stored": [["B", "D"]], "files": ["B", "D"], "batches": 1, "model": ["B", "D"], "notes": []}
+{"case": "full-post-reject", "status": "success", "stored": [["B", "C"]], "files": ["B"], "batches": 1, "model": ["B", "C"], "notes": []}
+{"case": "full-view-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "notes": ["B", "D"]}
+{"case": "full-view-reject", "status": "success", "stored": [["A", "C"]], "files": ["B"], "batches": 1, "model": ["A", "C"], "notes": ["B"]}
+{"case": "delta-raw-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "notes": []}
+{"case": "delta-raw-reject", "status": "success", "stored": [["A", "C"]], "files": ["B"], "batches": 1, "model": ["A", "C"], "notes": []}
+{"case": "delta-pre-edit", "status": "success", "stored": [["B", "D"]], "files": ["B", "D"], "batches": 1, "model": ["B", "D"], "notes": []}
+{"case": "delta-pre-reject", "status": "success", "stored": [["B", "C"]], "files": ["B"], "batches": 1, "model": ["B", "C"], "notes": []}
+{"case": "delta-post-edit", "status": "success", "stored": [["B", "D"]], "files": ["B", "D"], "batches": 1, "model": ["B", "D"], "notes": []}
+{"case": "delta-post-reject", "status": "success", "stored": [["B", "C"]], "files": ["B"], "batches": 1, "model": ["B", "C"], "notes": []}
+{"case": "delta-view-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "notes": ["B", "D"]}
+{"case": "delta-view-reject", "status": "success", "stored": [["A", "C"]], "files": ["B"], "batches": 1, "model": ["A", "C"], "notes": ["B"]}
