@@ -1,0 +1,6 @@
+{"case": "edited", "passed": true, "pair_present": true}
+{"case": "unchanged", "passed": true, "pair_present": false}
+{"case": "description", "passed": true, "pair_present": true}
+{"case": "failure", "passed": true, "pair_present": false}
+{"case": "changed_output", "passed": true, "pair_present": true}
+{"case": "legacy", "passed": true, "pair_present": false}

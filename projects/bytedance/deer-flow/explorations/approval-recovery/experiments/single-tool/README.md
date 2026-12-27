@@ -240,3 +240,21 @@ done
 - direct 逐次提议 A、B、C、D。edit 始终提议 A，首次批准，后续审批按轮次改成 B、C、D。off 仅额外关闭文件引用解析。
 - fixed 复用 edit 的输入，在异步审批处理器返回的 ToolMessage 上附带本次实际路径，仅在原逻辑已判定操作成功后，用替换路径的调用副本计算操作标识。实验字段只用于这些合成路径。未改原 AI 消息、阈值、评估器或续跑策略。
 - 399b0f1 的 Full 直接批准组在成功时立即查询仍见 active，不能据此判断清理失败。第二版脚本在第四次评估成功后最多等 5 秒确认 Goal 已清除。第三次结束的组保留 active 和 no_progress_detected。
+
+## P9 反向去重与操作标识
+
+[317f7af](https://github.com/bytedance/deer-flow/commit/317f7affa32da3d861b20790e6eaaae2c0441a05)，Linux、CPython 3.12.16、该版 uv.lock。按[环境说明](../../../../workspace/environment.md)同步。将 [goal_path.py](goal_path.py)、[reverse_goal.py](reverse_goal.py)、[operation_control.py](operation_control.py)、[operation_checks.py](operation_checks.py) 复制到同一独立临时目录，PROBES 为其绝对路径。在 backend 运行。
+
+```bash
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+for c in full-read-same full-read-base full-read-trial delta-read-base delta-read-trial full-write-base full-write-trial; do
+  .venv/bin/python "$PROBES/operation_control.py" "$c" || exit 1
+done
+.venv/bin/python "$PROBES/operation_checks.py"
+```
+
+[七组 Gateway 轨迹](operations-317f7af.jsonl)。使用 TestClient、SQLite、真实文件工具与 Worker，模型和评估器采用脚本。每行记录一次等待或 Run 结束，new 为评估时逐轮观察到的新增操作数。写入组沿用[四文件条件](#p9-四文件-goal)，以已写文件和续跑次数为准，成功后未等待 Goal 清理。
+
+- read 先写 A，再连续三次读取。same 每次提议 A。base 和 trial 依次提议 A、B、C，后两次都改回 A。只有 A 存在，每次读到 ok。评估器始终返回未完成。在第三次读取后截断观测，waiting_for_input 表示又发起一轮审批，未批准下一轮。初始写入和首次读取各算一次新操作。
+- trial 仅在实验进程包装异步审批和进度计算。审批返回后，用原提议和交给处理器的参数各计算一次成功操作标识，附在同一个 ToolMessage。统计时先走原逻辑，仍能认出原操作才使用编辑后标识。新增字段只含两个标识。未修改模型提议、停止条件或原始回执。
+- [六项函数对照](operation-checks-317f7af.jsonl)使用模拟处理器和真实操作标识函数。检查编辑、未改参数、只改描述、失败、结果正文变化和旧消息。changed_output 与 legacy 验证回退到原行为，不能证明输出转换后仍按实际参数计数。

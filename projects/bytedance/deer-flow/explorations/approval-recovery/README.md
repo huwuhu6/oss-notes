@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 不同提议最终都读 A 会继续吗 | [读写对照](experiments/single-tool/README.md#p9-反向去重与操作标识) · [结论](#p9-重复读取被算作新进展) | 317f7af，7 组 Gateway、6 项函数对照 |
 | P9 编辑后 Goal 会提前停止吗 | [复现](experiments/single-tool/README.md#p9-四文件-goal) · [结论](#p9-编辑路径让-goal-提前停跑) | 399b0f1、e7340a2，9 组 Gateway，含两组实验干预 |
 | P9 编辑路径后回执指向哪个文件 | [实验](experiments/single-tool/README.md#p9-改路径与回执) · [结论](#p9-改路径后的回执归属) | 399b0f1，8 组 Gateway + 3 组 Goal 函数对照 |
 | P9 编辑后的写入与模型看到的参数是否相同 | [脚本与结果](experiments/single-tool/README.md#p9-编辑参数与模型输入) · [结论](#p9-编辑参数与执行证据) | ecea155，Gateway + SQLite，6 组轨迹和 2 组正常对照 |
@@ -275,3 +276,17 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 [上游 #7271](https://github.com/bytedance/deer-flow/pull/7271)用成功操作识别进展，避免回复相同导致提前停止。[进度计算](https://github.com/bytedance/deer-flow/blob/e7340a2398c88f1a0fae432a7d5a7552a4750025/backend/packages/harness/deerflow/runtime/goal_progress.py#L60-L109)仍按原调用配对，三次看到的都是 A 和 OK。[无进展计数](https://github.com/bytedance/deer-flow/blob/e7340a2398c88f1a0fae432a7d5a7552a4750025/backend/packages/harness/deerflow/runtime/goal.py#L720-L735)从 0 升到 2，触发[续跑上限判断](https://github.com/bytedance/deer-flow/blob/e7340a2398c88f1a0fae432a7d5a7552a4750025/backend/packages/harness/deerflow/runtime/runs/worker.py#L3190-L3201)。此前的函数级推断在 399b0f1 和 e7340a2 的 Full 均复现，399b0f1 另测 Delta。
 
 建议优先修正 Goal 对实际操作的识别。实验只替换路径，未解决模型如何得知编辑值。正式方案应避免复制原始正文，区分操作参数与描述字段，并验证不同提议最终落到同一操作时仍去重。还需覆盖同步工具、错误和拒绝、旧消息兼容及压缩恢复。脚本模型验证特定序列的确定性后果，不估计线上频率。
+
+### P9 重复读取被算作新进展
+
+**Goal 的误判有两个方向。** 317f7af 的[读写对照](experiments/single-tool/README.md#p9-反向去重与操作标识)表明，即使实际文件和读取结果完全相同，只要模型每轮提议不同文件，审批改回同一文件后仍会继续发起审批。
+
+| 场景 | 上游行为 | 实验中按审批后操作计数 |
+|---|---|---|
+| 提议 A、B、C，实际连续三次读 A | 三次都算新读取，继续请求审批 | 仅第一次算新读取，后两次重复，停止续跑 |
+| 直接连续三次读 A | 仅第一次算新读取，停止续跑 | 作为未编辑基准 |
+| 始终提议 A，逐次写 A、B、C、D | C 后停止 | 四个文件均成功写入 |
+
+因此不能把每次编辑都当成进展，也不能通过提高阈值解决。对照中保留原提议，在工具返回后记录编辑前后两个操作标识，Goal 识别到原标识才替换为实际标识。这样没有把路径或正文再复制进新字段。它只验证了计数方案，没有改模型收到的 OK 或全局回执。
+
+**正式实现还需解决结果转换。** 操作标识包含输出。若持久化前输出发生变化，函数对照显示匹配失败会回退，仍可能按旧提议计数。优先比较只传递实际参数摘要、沿用原输出判定的方案。检查原生工具的 description 排除规则、同步与异步、拒绝与错误、压缩恢复和旧消息。当前实验字段只用于隔离测试，未定义正式字段来源和兼容规则。
