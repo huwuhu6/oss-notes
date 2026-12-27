@@ -1,0 +1,326 @@
+diff --git a/backend/packages/harness/deerflow/agents/middlewares/tool_receipt.py b/backend/packages/harness/deerflow/agents/middlewares/tool_receipt.py
+index a27c276..5a8fa71 100644
+--- a/backend/packages/harness/deerflow/agents/middlewares/tool_receipt.py
++++ b/backend/packages/harness/deerflow/agents/middlewares/tool_receipt.py
+@@ -106,8 +106,11 @@ def _short_hash(data: bytes) -> str:
+
+
++def tool_args_digest(args: object) -> str:
++    """Use the same argument encoding for receipts and Goal observations."""
++    return _short_hash(json.dumps(args if isinstance(args, dict) else {}, sort_keys=True, default=str).encode("utf-8"))
++
++
+ def make_tool_receipt(tool_call: dict, message: ToolMessage) -> dict:
+     """Build a receipt for one tool call/result pair (no display id yet)."""
+-    args = tool_call.get("args")
+-    args_bytes = json.dumps(args if isinstance(args, dict) else {}, sort_keys=True, default=str).encode("utf-8")
+     content = message.content if isinstance(message.content, str) else json.dumps(message.content, sort_keys=True, default=str)
+     meta = (message.additional_kwargs or {}).get(TOOL_META_KEY) or {}
+@@ -117,5 +120,5 @@ def make_tool_receipt(tool_call: dict, message: ToolMessage) -> dict:
+         "tool_name": str(tool_call.get("name") or ""),
+         "status": status,
+-        "args_sha256": _short_hash(args_bytes),
++        "args_sha256": tool_args_digest(tool_call.get("args")),
+         "output_sha256": _short_hash(content.encode("utf-8")),
+         "output_bytes": len(content.encode("utf-8")),
+diff --git a/backend/packages/harness/deerflow/approvals/middleware.py b/backend/packages/harness/deerflow/approvals/middleware.py
+index c3f513b..8e8085f 100644
+--- a/backend/packages/harness/deerflow/approvals/middleware.py
++++ b/backend/packages/harness/deerflow/approvals/middleware.py
+@@ -15,5 +15,5 @@ from langgraph.config import get_config
+ from langgraph.errors import GraphBubbleUp
+ from langgraph.func import task
+-from langgraph.types import interrupt
++from langgraph.types import Command, interrupt
+
+ from deerflow.agents.interaction_policy import resolve_run_interaction_policy
+@@ -21,4 +21,5 @@ from deerflow.agents.middlewares.tool_call_metadata import clone_ai_message_with
+ from deerflow.approvals.policy import action_fingerprint, canonical_json, digest, effective_outcome, is_routine_tool, permits_thread_grant, resolve_mode, tool_descriptor
+ from deerflow.approvals.reviewer import REVIEW_POLICY_VERSION, review_operation
++from deerflow.runtime.goal_progress import APPROVED_ARGS_KEY, approved_args_identity
+ from deerflow.runtime.run_origin import origin_kind_of
+ from deerflow.utils.messages import get_original_user_content_text
+@@ -58,4 +59,20 @@ def denial(request, reason: str) -> ToolMessage:
+
+
++def _record_edit(result, call_id, identity):
++    """Only annotate the matching result, including tools returning a state update."""
++    if isinstance(result, Command) and isinstance(result.update, dict):
++        messages = result.update.get("messages", [])
++    else:
++        messages = result
++    for message in messages if isinstance(messages, (list, tuple)) else (messages,):
++        if not isinstance(message, ToolMessage) or message.tool_call_id != call_id:
++            continue
++        if identity and message.status == "success":
++            message.additional_kwargs[APPROVED_ARGS_KEY] = identity
++        else:
++            message.additional_kwargs.pop(APPROVED_ARGS_KEY, None)
++    return result
++
++
+ class ToolApprovalMiddleware(AgentMiddleware):
+     """Ask, Auto and Full share exact operation binding and mandatory inner guards.
+@@ -223,5 +240,5 @@ class ToolApprovalMiddleware(AgentMiddleware):
+             if bridge is not None:
+                 await bridge.record_decision(plan, "allow")
+-            return request
++            return request, None
+         payload = self._payload(plan, context)
+         if len(canonical_json(payload).encode()) > self.policy.max_payload_bytes:
+@@ -249,5 +266,12 @@ class ToolApprovalMiddleware(AgentMiddleware):
+         # The handler includes mandatory authorization and guardrail middleware;
+         # it evaluates the edited arguments as well as the original ones.
+-        return request.override(tool_call={**request.tool_call, "args": args})
++        identity = None
++        if decision == "edit":
++            # Argument resolution can precede approval. Match the call retained in history.
++            last_ai = next((m for m in reversed(request.state.get("messages", [])) if isinstance(m, AIMessage)), None)
++            calls = last_ai.tool_calls if last_ai else ()
++            proposal = next((c for c in calls if c.get("id") == plan["tool_call_id"] and c.get("name") == plan["tool_name"]), request.tool_call)
++            identity = approved_args_identity(proposal, args)
++        return request.override(tool_call={**request.tool_call, "args": args}), identity
+
+     async def awrap_tool_call(self, request, handler):
+@@ -263,5 +287,8 @@ class ToolApprovalMiddleware(AgentMiddleware):
+         except Exception:
+             return denial(request, "The approval service is unavailable. The operation requires a fresh review.")
+-        return decision if isinstance(decision, ToolMessage) else await handler(decision)
++        if isinstance(decision, ToolMessage):
++            return decision
++        approved, identity = decision
++        return _record_edit(await handler(approved), plan["tool_call_id"], identity)
+
+     def wrap_tool_call(self, request, handler):
+@@ -277,3 +304,6 @@ class ToolApprovalMiddleware(AgentMiddleware):
+         except Exception:
+             return denial(request, "The approval service is unavailable. The operation requires a fresh review.")
+-        return decision if isinstance(decision, ToolMessage) else handler(decision)
++        if isinstance(decision, ToolMessage):
++            return decision
++        approved, identity = decision
++        return _record_edit(handler(approved), plan["tool_call_id"], identity)
+diff --git a/backend/packages/harness/deerflow/runtime/goal_progress.py b/backend/packages/harness/deerflow/runtime/goal_progress.py
+index c975cf7..29b7845 100644
+--- a/backend/packages/harness/deerflow/runtime/goal_progress.py
++++ b/backend/packages/harness/deerflow/runtime/goal_progress.py
+@@ -15,5 +15,5 @@ from langchain_core.messages import HumanMessage, ToolMessage
+
+ from deerflow.agents.middlewares.message_utils import is_genuine_user_message
+-from deerflow.agents.middlewares.tool_receipt import TOOL_RECEIPT_KEY, is_valid_receipt, make_tool_receipt
++from deerflow.agents.middlewares.tool_receipt import TOOL_RECEIPT_KEY, is_valid_receipt, make_tool_receipt, tool_args_digest
+ from deerflow.agents.middlewares.tool_result_meta import TOOL_META_KEY, normalize_tool_message
+ from deerflow.agents.middlewares.tool_transform_meta import TOOL_TRANSFORMS_KEY
+@@ -58,4 +58,35 @@ def previous_goal_operations(goal: Mapping[str, Any]) -> dict[str, Any] | None:
+
+
++APPROVED_ARGS_KEY = "deerflow_goal_approved_args"
++
++
++def _operation_args(name: str, args: dict, digest: str) -> str:
++    if name in _UI_NARRATION_TOOLS and "description" in args:
++        return tool_args_digest({key: value for key, value in args.items() if key != "description"})
++    return digest
++
++
++def approved_args_identity(proposal: dict, args: dict) -> dict | None:
++    """Bind an approval edit to its proposal without retaining the edited payload."""
++    original = tool_args_digest(proposal["args"])
++    actual = tool_args_digest(args)
++    if original == actual:
++        return None
++    identity = {"id": proposal["id"], "name": proposal["name"], "proposal": original, "actual": actual}
++    operation = _operation_args(proposal["name"], args, actual)
++    if operation != actual:
++        identity["operation"] = operation
++    return identity
++
++
++def _matching_edit(value: Any, call: dict, proposal: str) -> dict | None:
++    if not isinstance(value, dict) or value.get("id") != call["id"] or value.get("name") != call["name"] or value.get("proposal") != proposal:
++        return None
++    for digest in (value.get("actual"), value.get("operation", value.get("actual"))):
++        if not isinstance(digest, str) or len(digest) != len(proposal) or not all(c in "0123456789abcdef" for c in digest):
++            return None
++    return value
++
++
+ def _successful_operation_key(call: dict[str, Any], message: Any) -> str | None:
+     name = call.get("name")
+@@ -81,9 +112,11 @@ def _successful_operation_key(call: dict[str, Any], message: Any) -> str | None:
+     # timestamp is discarded; only the existing fingerprint fields are retained.
+     canonical = make_tool_receipt(call, status_message)
++    # The receipt can wrap approval (proposal) or run inside it (edited args).
++    edit = _matching_edit(kwargs.get(APPROVED_ARGS_KEY), call, canonical["args_sha256"])
+     matching = (
+         is_valid_receipt(receipt)
+         and receipt["tool_call_id"] == call["id"]
+         and receipt["tool_name"] == name
+-        and receipt["args_sha256"] == canonical["args_sha256"]
++        and (receipt["args_sha256"] == canonical["args_sha256"] or (edit is not None and receipt["args_sha256"] == edit["actual"]))
+         and receipt["output_bytes"] >= 0
+         and len(receipt["output_sha256"]) == len(canonical["output_sha256"])
+@@ -99,10 +132,5 @@ def _successful_operation_key(call: dict[str, Any], message: Any) -> str | None:
+     else:
+         fingerprint = canonical
+-    args_key = fingerprint["args_sha256"]
+-    if name in _UI_NARRATION_TOOLS and "description" in args:
+-        # Validate the receipt against raw arguments above. Only repetition
+-        # identity excludes narration; native receipts remain unchanged.
+-        operation_args = {key: value for key, value in args.items() if key != "description"}
+-        args_key = hashlib.sha256(json.dumps(operation_args, sort_keys=True, default=str).encode("utf-8")).hexdigest()[: len(canonical["args_sha256"])]
++    args_key = edit.get("operation", edit["actual"]) if edit else _operation_args(name, args, canonical["args_sha256"])
+     body = json.dumps([name, args_key, fingerprint["output_sha256"], fingerprint["output_bytes"]])
+     return hashlib.sha256(body.encode("utf-8")).hexdigest()
+diff --git a/backend/tests/test_goal_operation_progress.py b/backend/tests/test_goal_operation_progress.py
+index e7ee039..d725808 100644
+--- a/backend/tests/test_goal_operation_progress.py
++++ b/backend/tests/test_goal_operation_progress.py
+@@ -287,2 +287,39 @@ def test_transformed_receipt_must_still_match_raw_arguments(tmp_path, monkeypatc
+     goal = evaluate(build_goal_state("Read the source"), turn(first))
+     assert evaluate(goal, turn(mismatched))["no_progress_count"] == 1
++
++
++@pytest.mark.parametrize("receipt_source", ["proposed", "approved", "missing", "unrelated"])
++def test_approval_edit_keeps_raw_output_identity_after_externalization(tmp_path, monkeypatch, receipt_source):
++    from deerflow.agents.middlewares import tool_output_budget_middleware
++    from deerflow.agents.middlewares.tool_receipt import tool_args_digest
++    from deerflow.runtime.goal_progress import APPROVED_ARGS_KEY, approved_args_identity
++
++    monkeypatch.setattr(tool_output_budget_middleware, "get_blob_store_if_enabled", lambda: None)
++    proposal, result = _externalized_bash_operation(tmp_path, call_id="edit", receipts=receipt_source != "missing")
++    call = proposal.tool_calls[0]
++    approved = {**call["args"], "command": "cat /tmp/other-input.txt", "description": "Check again"}
++    result.additional_kwargs[APPROVED_ARGS_KEY] = approved_args_identity(call, approved)
++    if receipt_source in ("approved", "unrelated"):
++        result.additional_kwargs["deerflow_tool_receipt"]["args_sha256"] = tool_args_digest(approved if receipt_source == "approved" else {})
++    messages = [proposal.model_dump(), result.model_dump()]
++    seen = observe_goal_operations({}, messages)["seen_keys"]
++    if receipt_source in ("missing", "unrelated"):
++        assert seen == []
++        return
++    direct = _externalized_bash_operation(tmp_path, call_id="direct")
++    direct[0].tool_calls[0]["args"]["command"] = approved["command"]
++    direct[1].additional_kwargs["deerflow_tool_receipt"]["args_sha256"] = tool_args_digest(direct[0].tool_calls[0]["args"])
++    assert len(seen) == 1
++    assert seen == observe_goal_operations({}, direct)["seen_keys"]
++
++
++@pytest.mark.parametrize("field", ["id", "name", "proposal", "actual", "operation"])
++def test_invalid_edit_metadata_preserves_legacy_observation(field):
++    from deerflow.runtime.goal_progress import APPROVED_ARGS_KEY, approved_args_identity
++
++    pair = operation()
++    original = observe_goal_operations({}, pair)
++    identity = approved_args_identity(pair[0].tool_calls[0], {"path": "changed"})
++    identity[field] = []
++    pair[1].additional_kwargs[APPROVED_ARGS_KEY] = identity
++    assert observe_goal_operations({}, pair) == original
+diff --git a/backend/tests/test_goal_operation_progress_worker.py b/backend/tests/test_goal_operation_progress_worker.py
+index 5fc359e..8e812f6 100644
+--- a/backend/tests/test_goal_operation_progress_worker.py
++++ b/backend/tests/test_goal_operation_progress_worker.py
+@@ -395,2 +395,42 @@ async def test_native_success_after_failed_tools_resets_goal_stall(tmp_path, mon
+         assert len(goal["last_evaluation"]["operation_progress"]["seen_keys"]) == 1
+         assert (tmp_path / "workspace/result.txt").read_text(encoding="utf-8") == "The same file contents.\n"
++
++
++@pytest.mark.asyncio
++@pytest.mark.parametrize("mode", ["full", "delta"])
++async def test_compacted_edit_counts_the_approved_path_after_sqlite_reopen(tmp_path, mode):
++    from deerflow.runtime.goal_progress import APPROVED_ARGS_KEY, approved_args_identity
++
++    # The model proposed part 0, but the user approved part 1.
++    messages = _operations([1], prefix="edited")
++    messages[1].content = "Same content"
++    call = messages[0].tool_calls[0]
++    actual = call["args"]
++    call["args"] = {"path": "/part-0.txt"}
++    messages[1].additional_kwargs[APPROVED_ARGS_KEY] = approved_args_identity(call, actual)
++    db = str(tmp_path / "edited.sqlite")
++    async with AsyncSqliteSaver.from_conn_string(db) as saver:
++        await saver.setup()
++        accessor = await _seed(saver, mode, "edit", [*_operations(range(10, 20)), *messages])
++        snapshot = await accessor.aget(_config("edit"))
++        middleware = _summary_middleware(keep=3)
++        compact = await middleware.acompact_state(dict(snapshot.values), SimpleNamespace(context={}), force=True, raise_on_failure=True)
++        assert compact is not None and middleware.summary_call_count > 0
++        assert [m.tool_call_id for m in compact.preserved_messages if isinstance(m, ToolMessage)] == ["edited-1"]
++        await accessor.aupdate(_config("edit"), {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *compact.preserved_messages], "summary_text": compact.summary_text}, as_node="goal_evaluator")
++
++    async with AsyncSqliteSaver.from_conn_string(db) as saver:
++        await saver.setup()
++        accessor = _accessor(saver, mode)
++        _, first = await _decide(saver, accessor, "edit")
++        assert len(first["last_evaluation"]["operation_progress"]["seen_keys"]) == 1
++        direct = _operations([1], prefix="direct")
++        direct[1].content = "Same content"
++        await _append_turn(accessor, "edit", direct, turn=2)
++        _, repeated = await _decide(saver, accessor, "edit")
++        assert repeated["no_progress_count"] == 1
++        other = _operations([0], prefix="other")
++        other[1].content = "Same content"
++        await _append_turn(accessor, "edit", other, turn=3)
++        _, novel = await _decide(saver, accessor, "edit")
++        assert novel["no_progress_count"] == 0
+diff --git a/backend/tests/test_tool_approval.py b/backend/tests/test_tool_approval.py
+index a1c587f..ad7ee9c 100644
+--- a/backend/tests/test_tool_approval.py
++++ b/backend/tests/test_tool_approval.py
+@@ -879,2 +879,45 @@ async def test_cancelled_or_expired_child_cannot_be_approved_or_granted(store):
+     await store.delete_thread("thread", user_id="owner")
+     assert await store.list(scope=SCOPE) == []
++
++
++@pytest.mark.parametrize("sync", [False, True])
++def test_goal_counts_the_edited_operation_without_rewriting_the_proposal(sync):
++    from deerflow.runtime.goal_progress import observe_goal_operations
++
++    graph, config, calls = graph_fixture()
++
++    def invoke(*args):
++        return graph.invoke(*args) if sync else asyncio.run(graph.ainvoke(*args))
++
++    paused = invoke({"messages": [("user", "write original")]}, config)
++    state = invoke(Command(resume=response(paused, "edit", args={"value": "edited"})), config)
++    assert calls == ["edited"]
++    (proposal,) = [m for m in state["messages"] if isinstance(m, AIMessage) and m.tool_calls]
++    (result,) = [m for m in state["messages"] if isinstance(m, ToolMessage)]
++    assert proposal.tool_calls[0]["args"] == {"value": "original"}
++    assert "edited" not in json.dumps(result.additional_kwargs)
++
++    def keys(value):
++        call = {**proposal.tool_calls[0], "args": {"value": value}}
++        plain = ToolMessage(content=result.content, name=result.name, tool_call_id=result.tool_call_id)
++        return observe_goal_operations({}, [AIMessage(content="", tool_calls=[call]), plain])["seen_keys"]
++
++    observed = observe_goal_operations({}, state["messages"])["seen_keys"]
++    assert observed == keys("edited") != keys("original")
++
++
++def test_goal_edit_only_marks_the_matching_success_in_a_command():
++    from deerflow.approvals.middleware import _record_edit
++    from deerflow.runtime.goal_progress import APPROVED_ARGS_KEY, approved_args_identity
++
++    call = {"id": "edit", "name": "external_write", "args": {"value": "before"}}
++    identity = approved_args_identity(call, {"value": "after"})
++    changed = ToolMessage(tool_call_id="edit", content="written")
++    other = ToolMessage(tool_call_id="other", content="written")
++    failed = ToolMessage(tool_call_id="edit", content="failed", status="error")
++    command = Command(update={"messages": [other, changed]})
++    assert _record_edit(command, "edit", identity) is command
++    assert changed.additional_kwargs[APPROVED_ARGS_KEY] == identity
++    assert APPROVED_ARGS_KEY not in other.additional_kwargs
++    assert APPROVED_ARGS_KEY not in _record_edit(failed, "edit", identity).additional_kwargs
++    assert approved_args_identity(call, call["args"]) is None
+diff --git a/docs/guide/context.md b/docs/guide/context.md
+index ad2d341..cd2ec4a 100644
+--- a/docs/guide/context.md
++++ b/docs/guide/context.md
+@@ -23,5 +23,5 @@ The evaluator keeps recent work and the latest user request within a fixed evide
+ If a normally completed evaluator response has an invalid verdict format, DeerFlow evaluates the same evidence once more unless you cancel or change the thread. Both calls are counted; a second failure stops automatic continuation without repeating the task or its tools.
+
+-For tool-using turns, successful operation results drive the no-progress count: changing only reply wording or a sandbox tool's UI explanation does not reset it, while newly observed work can keep it going. Text-only turns keep their reply-based check. An unmet goal still stops automatic continuation after a token or loop-detection hard stop, or when the run reaches its step limit, and stays active for a later user turn.
++For tool-using turns, successful operation results drive the no-progress count: changing only reply wording or a sandbox tool's UI explanation does not reset it, while newly observed work can keep it going. When you edit a tool call during approval, Goal compares the approved arguments and the result. For example, reading the same file with the same result twice counts as one operation even if the agent originally suggested two paths. Text-only turns keep their reply-based check. An unmet goal still stops automatic continuation after a token or loop-detection hard stop, or when the run reaches its step limit, and stays active for a later user turn.
+
+ Regenerating an earlier response keeps the goal currently set for the chat and its used continuation budget. It does not restore a goal that was cleared or achieved. The earlier answer's completion record is removed when its historical checkpoint is replayed.

@@ -284,3 +284,31 @@ uv run python -m pytest tests/test_goal_operation_progress.py tests/test_goal_op
 - 旧方案按 operation_control.py 的前后标识规则做函数级复算。无回执或回执无关且存在输出转换标记时，沿用上游逻辑，不认定新成功。普通旧消息没有审批摘要，保留原有行为。
 
 回归结果为 234 项通过（上游 212 项、实验 22 项），1 条 Starlette TestClient 弃用提示。未跑全量后端测试。
+
+## P9 候选补丁复核
+
+[补丁](review-317f7af.patch) · [五组 Gateway 和两组跨进程记录](review-317f7af.jsonl) · [跨进程脚本](restart_edit.py)。基线 [317f7af](https://github.com/bytedance/deer-flow/commit/317f7affa32da3d861b20790e6eaaae2c0441a05)，Linux、CPython 3.12.16、上游 uv.lock。只应用本节补丁，不叠加上一版实验。已在原始七个文件上验证 git apply，逐文件比对与检出一致。
+
+在独立检出根目录运行。PROBES 指向复制到检出外的临时目录，需包含补丁、跨进程脚本、[goal_path.py](goal_path.py) 和 [reverse_goal.py](reverse_goal.py)。使用[独立依赖环境](../../../../workspace/environment.md)。
+
+```bash
+git apply --check "$PROBES/review-317f7af.patch"
+git apply "$PROBES/review-317f7af.patch"
+cd backend
+uv run python -m pytest tests/test_goal_operation_progress.py tests/test_goal_operation_progress_worker.py tests/test_tool_approval.py tests/test_tool_receipt.py tests/test_tool_receipt_middleware.py tests/test_goal_runtime.py tests/test_goal_worker.py tests/test_goal_checkpoint_resume.py tests/test_hitl_approval_api.py -q --tb=short
+export PYTHONPATH="$PWD:$PWD/tests"
+for c in full-edit delta-edit full-off; do
+  uv run python "$PROBES/goal_path.py" "$c" || exit 1
+done
+for c in full-edit delta-edit; do
+  uv run python "$PROBES/reverse_goal.py" "$c" || exit 1
+done
+uv run python "$PROBES/restart_edit.py"
+```
+
+- 先仅在原版添加同步和异步审批回归测试，两项均实际执行编辑值，但 Goal 操作标识与直接调用编辑值的标识不同。候选版两项通过。
+- Gateway 各组沿用[四文件目标](#p9-四文件-goal)和[重复读取](#p9-反向去重与操作标识)。脚本模型和固定评估器控制输入。实际通过 Gateway 提交审批，检查文件、计数和后续审批。第四轮成功后 Goal 的清理时间不在断言范围。
+- 跨进程验证分两段。写入进程走真实审批图，将其消息交给 Worker 测试夹具，调用真实压缩中间件并保留最后一对调用与回执，用 SQLite 保存后退出。读取进程重新建图，确认编辑摘要存在，再依次评估已存操作、直接调用编辑值、直接调用原值。Full、Delta 计数均为 0、1、0。这里用假模型生成摘要，未做线上模型验证，也未模拟压缩中强杀。
+- 阻塞 I/O 套件分组执行。整套预检在飞书 SDK 导入处停滞，预加载 lark_oapi 后飞书文件和转换两模块 11 项通过。其余 553 通过、1 跳过、4 失败。用未改的 317f7af harness 重跑 test_gateway_health_ssl.py，12 通过，同样 4 项失败，涉及代理加载和 NO_PROXY。未跑全量后端测试。
+
+上列 9 个测试模块共 421 通过，1 项 Starlette TestClient 弃用提示。修改的 6 个 Python 文件通过 Ruff 检查及格式校验。
