@@ -1,0 +1,2 @@
+{"action": "approve", "state": {"row": ["approve", "ok"], "files": ["ok"]}, "proposal": "ok", "receipt": "{\"deerflow_tool_meta\": {\"status\": \"success\", \"source\": \"tool_return\"}, \"content\": \"OK\"}"}
+{"action": "edit", "state": {"row": ["edit", "edited"], "files": ["edited"]}, "proposal": "ok", "receipt": "{\"deerflow_tool_meta\": {\"status\": \"success\", \"source\": \"tool_return\"}, \"content\": \"OK\"}"}

@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 编辑后的写入与模型看到的参数是否相同 | [脚本与结果](experiments/single-tool/README.md#p9-编辑参数与模型输入) · [结论](#p9-编辑参数与执行证据) | ecea155，Gateway + SQLite，6 组轨迹和 2 组正常对照 |
 | T3 审批恢复会自动接手排队消息吗 | [排队消息对照](experiments/single-tool/README.md#t3-排队消息对照) · [结论](#t3-审批前排队) | 288f311，普通 Web Gateway + SQLite，3 组 |
 | P2 审批行和用户消息是否归到同一 Run | [接口对照](experiments/single-tool/README.md#p2-拒绝结果归属) · [设计依据](#p2-上游设计依据) | 288f311 与 75d84ee，4 组 Gateway + SQLite |
 | P2、P8 带 P1 标记时还能区分哪种授权 | [同参对照](experiments/single-tool/README.md#p2-授权类型与-run-归属) · [取舍](#p2-保留什么) | PR 75d84ee，Gateway + SQLite + 授权列表，未合并 |
@@ -229,3 +230,19 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 2. [Gateway](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/services.py#L3375-L3379)只传当前 Run。[派发函数](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/run_inputs.py#L277-L291)只处理成功且无停止原因的 Run 中仍 pending 的 queue。单改 pause 无法跨 Run 接手。
 
 [#8116](https://github.com/bytedance/deer-flow/pull/8116) 尝试保留队列并关联前后 Run，关闭未合并，未找到明确关闭理由。[#9506](https://github.com/bytedance/deer-flow/pull/9506) 已合并，修复派发被拒后无法移除的问题。[API 约定](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/docs/API.md#L318-L325)将审批等待列入手动重试或移除的范围。暂不恢复旧方案。若上游明确要求批准后自动续发，再区分批准、拒绝和澄清，避免排队文本被当成新问题的答案。
+
+## P9 编辑参数与执行证据
+
+**审批行能说明用户改了什么，不能说明改后的内容是否写入。即使正常成功，模型也可能只看到原提议和 OK。** [复现与原始结果](experiments/single-tool/README.md#p9-编辑参数与模型输入)
+
+| ecea155，Full 和 Delta | 工具入口 | 文件 | 审批行 | 模型收到的调用参数与结果 |
+|---|---|---|---|---|
+| 正常结束 | 编辑值 | 编辑值 | edit、编辑值 | ok，成功 |
+| 写前退出，重启拒绝 | 编辑值 | 无 | edit → reject，保留编辑值 | ok，未执行 |
+| 写后退出，重启拒绝 | 编辑值 | 编辑值 | edit → reject，保留编辑值 | ok，未执行 |
+
+六组均只进入一次工具。后两行的审批字段、拒绝文案一致，实际文件不同。写后误报属于 P1。恢复时不能把编辑参数当成已执行的凭据，也不能据此自动重写。
+
+正常路径还有一处信息差。Full 下直接批准写入 ok，编辑后批准写入 edited。两次模型收到的提议都是 ok，回执都是 success / OK。[审批中间件](https://github.com/bytedance/deer-flow/blob/ecea15578e2ff6256b4ac761eaeefe10130a9813/backend/packages/harness/deerflow/approvals/middleware.py#L241-L265)将新参数传给本次工具处理器，保留模型原提议。[写入工具](https://github.com/bytedance/deer-flow/blob/ecea15578e2ff6256b4ac761eaeefe10130a9813/backend/packages/harness/deerflow/sandbox/tools.py#L3922-L3924)成功后只返回 OK。仅靠这一对消息无法判断落盘内容。
+
+候选方向是保留原提议，实际参数变更且工具成功时提示模型已编辑，涉及具体内容时重新读取。先验证改路径后能否定位正确文件，避免把用户编辑的正文直接复制进回执。原样批准、原样编辑、失败和结果未知要分别对照。尚无真实模型误报证据，未决定提 PR。

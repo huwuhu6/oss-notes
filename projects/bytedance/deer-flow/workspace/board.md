@@ -12,7 +12,7 @@
 | P6 | 消费等待与图进度不同步 | 待推进 | `P6-bd1d4b387e40` | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
 | P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
 | P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
-| P9 | 编辑参数后批准再崩溃 | 待推进 | `P9-6f37f9ed1b1a` | P2 已验证编辑内容落盘，恢复拒绝后 payload 仍是编辑参数，decision 为 reject | 如独立推进，补写前崩溃对照，区分授权参数与已执行参数 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
+| P9 | 编辑参数后批准再崩溃 | 研究中 | `P9-6f37f9ed1b1a` | ecea155 写前与写后拒绝保留相同编辑值。正常成功时模型仍见原提议和 OK | 验证编辑目标路径后，模型能否定位实际写入文件 | [参数与执行证据](../explorations/approval-recovery/README.md#p9-编辑参数与执行证据) |
 | P10 | 审批提前可见 | 研究中 | `P10-acfec66f84c9` | a908bea 重启后网页两次批准均 409，刷新仍提示重试，全拒绝后卡片消失 | 验证服务端能否区分收尾中、可批准与只能拒绝，复用前端刷新顺序保护 | [网页证据与边界](../explorations/approval-recovery/README.md#p10-审批就绪) |
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
@@ -21,6 +21,8 @@
 | T4 | 并发审批 | 待探索 | — | 完成后重复提交不同于两客户端并发 | 验证同时提交 | [审批](../explorations/approval-recovery/README.md) |
 
 ## 任务关联
+
+- **P9 与 P1、P2 相关**。恢复拒绝的文案由 P1 跟进，审批历史见 P2。P9 的正常成功对照可独立推进。
 
 - **P2 对 P1 是软依赖。** 审批历史的需求调查和对照实验可独立进行。实现前核对 P1 最新的标记含义及写入路径。若 P1 再改动，复查受影响的用例。
 - **P10 可独立处理就绪与提示**。P3–P5 共用重启证据，T4 相关的换批反例已由上游测试覆盖。恢复批准与 P6 有软依赖，若改等待记录需先对齐消费边界。P1、P2 不阻塞交互验证。

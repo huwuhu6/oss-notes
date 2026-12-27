@@ -189,3 +189,18 @@ done
 若恢复接管队列，成功后应出现第三个 Run。实际 approve 和 reject 在暂停时就变为 not_applied，恢复成功再等 3 秒仍只有两个 Run。GET 仍可见，手动 retry 后第三个 Run 成功。direct 自动产生第二个 Run。
 
 queued / pause / auto / final 分别为入队、暂停、观察自动派发、目标 Run 成功后的快照。runs 为线程 Run 数，seen 为假模型收到含该追问的用户消息的调用次数。auto 看到目标 ID 就停止等待，此时 applied 只证明已派发。三组 final 均核对目标 ID 且 seen=1。writes 统计内容为 ok 的目标文件数，不代表调用次数。
+
+## P9 编辑参数与模型输入
+
+[基线 ecea155](https://github.com/bytedance/deer-flow/commit/ecea15578e2ff6256b4ac761eaeefe10130a9813)，Linux、CPython 3.12.16、该提交 backend/uv.lock。按[环境说明](../../../../workspace/environment.md)同步依赖。复制 [edit_probe.py](edit_probe.py)、[edit_control.py](edit_control.py)、[recovery_probe.py](recovery_probe.py)、[audit.py](audit.py)、[check.py](check.py) 到独立临时目录，令 PROBES 为该目录的绝对路径。在 backend 运行以下命令。末尾参数仅供 audit.py 导入，未用于预设结果。
+
+```bash
+.venv/bin/python "$PROBES/edit_probe.py" .. not-executed
+.venv/bin/python "$PROBES/edit_control.py" .. not-executed
+```
+
+[六组轨迹](edit-ecea155.jsonl)使用 Gateway TestClient、SQLite、真实本地追加工具和脚本模型。原提议 ok，审批改为 P9_VALUE_0742。plain 正常完成。before 在工具入口退出 71，after 在文件 fsync 后、返回前退出 72。崩溃组重启后拒绝再追问，模型不再调用工具。states 每项依次记录审批行的 decision、payload.arguments.content 以及文件内容列表，空列表表示未找到目标文件。
+
+- enter 用函数签名绑定实参。history 读取模型输入中同一调用 ID 的提议。visible 检查当次全部消息的 content 和 tool_calls 是否包含编辑值。mentions_edited 只检查对应工具回执。other 仅表示未命中两种拒绝文案。
+- [两组正常对照](edit-control-ecea155.jsonl)只用 Full，分别原样批准和编辑为 edited，直接取下一轮同一调用的提议内容和工具回执。仅比较这两个字段，不推断完整请求逐字相同。
+- 模型替身能证明输入中有哪些信息，不能证明真实模型会如何回答。未测试浏览器、其他工具或 P1 分支。
