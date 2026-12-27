@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 编辑路径后回执指向哪个文件 | [实验](experiments/single-tool/README.md#p9-改路径与回执) · [结论](#p9-改路径后的回执归属) | 399b0f1，8 组 Gateway + 3 组 Goal 函数对照 |
 | P9 编辑后的写入与模型看到的参数是否相同 | [脚本与结果](experiments/single-tool/README.md#p9-编辑参数与模型输入) · [结论](#p9-编辑参数与执行证据) | ecea155，Gateway + SQLite，6 组轨迹和 2 组正常对照 |
 | T3 审批恢复会自动接手排队消息吗 | [排队消息对照](experiments/single-tool/README.md#t3-排队消息对照) · [结论](#t3-审批前排队) | 288f311，普通 Web Gateway + SQLite，3 组 |
 | P2 审批行和用户消息是否归到同一 Run | [接口对照](experiments/single-tool/README.md#p2-拒绝结果归属) · [设计依据](#p2-上游设计依据) | 288f311 与 75d84ee，4 组 Gateway + SQLite |
@@ -246,3 +247,15 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 正常路径还有一处信息差。Full 下直接批准写入 ok，编辑后批准写入 edited。两次模型收到的提议都是 ok，回执都是 success / OK。[审批中间件](https://github.com/bytedance/deer-flow/blob/ecea15578e2ff6256b4ac761eaeefe10130a9813/backend/packages/harness/deerflow/approvals/middleware.py#L241-L265)将新参数传给本次工具处理器，保留模型原提议。[写入工具](https://github.com/bytedance/deer-flow/blob/ecea15578e2ff6256b4ac761eaeefe10130a9813/backend/packages/harness/deerflow/sandbox/tools.py#L3922-L3924)成功后只返回 OK。仅靠这一对消息无法判断落盘内容。
 
 候选方向是保留原提议，实际参数变更且工具成功时提示模型已编辑，涉及具体内容时重新读取。先验证改路径后能否定位正确文件，避免把用户编辑的正文直接复制进回执。原样批准、原样编辑、失败和结果未知要分别对照。尚无真实模型误报证据，未决定提 PR。
+
+### P9 改路径后的回执归属
+
+[399b0f1 实验](experiments/single-tool/README.md#p9-改路径与回执)。A 为 hitl-test-1.txt，B 为 P9-B.txt。Full 和 Delta 中，直接批准后只有 A 可读，改为 B 后只有 B 可读。两次提议均为 A，工具回复均为 success / OK，读取前模型消息正文和调用参数未出现 B。第二次读取由脚本指定，不能据此断言真实模型必然读错。
+
+**同一次路径编辑在不同配置下得到不同的回执语义。** 默认配置下，审批行和文件指向 B，成功回执的 args_sha256 匹配 A。Full 仅关闭 resolve_handles_in_args 后，文件仍为 B，摘要改为匹配 B。两组都用普通路径，没有引用占位符。
+
+[回执层排在文件引用解析之前](https://github.com/bytedance/deer-flow/blob/399b0f1881f0317c8a08b7831021b670cdf57bc7/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py#L517-L533)，[审批层插入解析之后，无解析时插在最前](https://github.com/bytedance/deer-flow/blob/399b0f1881f0317c8a08b7831021b670cdf57bc7/backend/packages/harness/deerflow/agents/lead_agent/agent.py#L933-L937)。[回执层按自己收到的请求记录参数](https://github.com/bytedance/deer-flow/blob/399b0f1881f0317c8a08b7831021b670cdf57bc7/backend/packages/harness/deerflow/agents/middlewares/tool_receipt_middleware.py#L64-L111)，因此只有位于审批内层时才能直接看到编辑值。
+
+**单改摘要不够。** [Goal 的进度计算](https://github.com/bytedance/deer-flow/blob/399b0f1881f0317c8a08b7831021b670cdf57bc7/backend/packages/harness/deerflow/runtime/goal_progress.py#L77-L108)会依据原提议校对回执。函数级对照中，已有 A 后，提议和摘要分别为 A/A、A/B、B/B 时新增操作数是 0、0、1。尚未证明实际 Goal 提前停止。
+
+优先验证保留原提议、单独传递实际操作证据的方案。成功时让模型能定位最终文件，避免回显正文。两种配置对相同编辑应有相同解释。保留外层回执对短路结果的覆盖，拒绝、失败和结果未知不得算作新成功。尚未验证候选实现。

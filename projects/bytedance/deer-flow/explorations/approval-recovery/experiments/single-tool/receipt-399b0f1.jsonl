@@ -1,0 +1,4 @@
+{"case": "full-approve", "approval": "hitl-test-1.txt", "files": {"hitl-test-1.txt": "ok"}, "receipt": {"original": true, "changed": false, "status": "success", "resolve": true, "artifacts": true, "receipts": true}}
+{"case": "full-edit", "approval": "P9-B.txt", "files": {"P9-B.txt": "ok"}, "receipt": {"original": true, "changed": false, "status": "success", "resolve": true, "artifacts": true, "receipts": true}}
+{"case": "delta-edit", "approval": "P9-B.txt", "files": {"P9-B.txt": "ok"}, "receipt": {"original": true, "changed": false, "status": "success", "resolve": true, "artifacts": true, "receipts": true}}
+{"case": "full-edit", "approval": "P9-B.txt", "files": {"P9-B.txt": "ok"}, "receipt": {"original": false, "changed": true, "status": "success", "resolve": false, "artifacts": true, "receipts": true}}

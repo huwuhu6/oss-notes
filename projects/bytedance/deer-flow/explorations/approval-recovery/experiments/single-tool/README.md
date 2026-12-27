@@ -204,3 +204,17 @@ queued / pause / auto / final 分别为入队、暂停、观察自动派发、�
 - enter 用函数签名绑定实参。history 读取模型输入中同一调用 ID 的提议。visible 检查当次全部消息的 content 和 tool_calls 是否包含编辑值。mentions_edited 只检查对应工具回执。other 仅表示未命中两种拒绝文案。
 - [两组正常对照](edit-control-ecea155.jsonl)只用 Full，分别原样批准和编辑为 edited，直接取下一轮同一调用的提议内容和工具回执。仅比较这两个字段，不推断完整请求逐字相同。
 - 模型替身能证明输入中有哪些信息，不能证明真实模型会如何回答。未测试浏览器、其他工具或 P1 分支。
+
+## P9 改路径与回执
+
+[399b0f1](https://github.com/bytedance/deer-flow/commit/399b0f1881f0317c8a08b7831021b670cdf57bc7)，Linux、CPython 3.12.16、该版 uv.lock。沿用上节的独立环境和临时目录，另复制 [path_probe.py](path_probe.py)、[receipt_probe.py](receipt_probe.py)、[goal_edit_control.py](goal_edit_control.py)。在 backend 执行。
+
+```bash
+.venv/bin/python "$PROBES/path_probe.py" .. not-executed
+.venv/bin/python "$PROBES/receipt_probe.py" .. not-executed
+.venv/bin/python "$PROBES/goal_edit_control.py"
+```
+
+- [路径四组](path-399b0f1.jsonl)。Full、Delta 各直接批准或只改路径，正文 ok。Gateway、SQLite 和文件工具真实运行。写入后先按模型历史提议读 hitl-test-1.txt，再由脚本指定 P9-B.txt 作对照。target_visible 检查首次读取前的消息正文和工具调用。读取会产生独立的 allow 事件，按原 request_id 查写入行。未模拟模型自主选路。
+- [回执四组](receipt-399b0f1.jsonl)。复用以上读写断言，从下一轮写入结果的 additional_kwargs 取 deerflow_tool_receipt，用上游 make_tool_receipt 分别对照原始调用和仅改路径的调用。original、changed 表示摘要匹配。末组只关闭 resolve_handles_in_args。未测浏览器、崩溃或真实模型。
+- [Goal 三组](goal-edit-399b0f1.jsonl)。独立构造消息对，先记一次写 A 成功，再换调用 ID，固定 OK 和相同正文，分别改变提议与回执。只跑 observe_goal_operations，未启动完整 Goal。
