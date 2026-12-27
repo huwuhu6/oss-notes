@@ -73,3 +73,21 @@ py="$DF/backend/.venv/bin/python"
 ```
 
 [普通接口](p10-a908bea.jsonl)四条与 results.json 同名键逐项相等。[流式对照](p10-stream-a908bea.jsonl)在预期冲突的批准前额外查 Run 列表，向 /runs/stream 提交一次批准，断言 409 并重读同一个 request_id。后续操作仍用 /runs，early 多一条失败 Run。收集时打开了子进程 stderr 用于诊断。live 是人为延迟场景名，与子代理 live 审批无关。未测浏览器、流式成功响应或自然触发频率。见[判断](../../README.md#p10-审批就绪)。
+
+### P10 浏览器复核
+
+复用 a908bea 的 Full / early。将本组原版 probe.py、[bridge.py](bridge.py)、[web.mjs](web.mjs) 复制到临时目录 web，与独立上游检出 df 同级。后端环境同上。Linux、Node 24.24.0、pnpm 11.25.0、Playwright 1.62.1。先在 df/frontend 启动开发服务器，再在同一网络环境的 web 目录执行第二组命令。
+
+```bash
+pnpm install --frozen-lockfile --ignore-scripts
+SKIP_ENV_VALIDATION=1 DEER_FLOW_AUTH_DISABLED=1 NEXT_PUBLIC_EXTENSION_REGISTRY_URL=https://extension-registry.e2e.invalid/catalog.json node_modules/.bin/next dev -H 127.0.0.1 -p 3180
+```
+
+```bash
+npm install --ignore-scripts --no-audit --no-fund @sparticuz/chromium@158.0.1
+node web.mjs > observed.txt
+```
+
+Chromium 打开普通聊天页。进程在用户决定前退出，重启后 Playwright 将线程、历史、Run 与审批请求交给同一个 Gateway TestClient。每次提交校验原 request_id。项目 E2E 模拟登录、会话列表等外围数据，功能开关由脚本提供，模型模拟，SQLite 和审批逻辑真实执行。桥接仅传方法、路径和请求体，省略查询参数，缓冲流式响应，不验证网络时序。不得归档临时目录和服务日志。
+
+[中文实测输出](p10-web-a908bea.txt)按点击顺序记录两次批准、一次全拒绝和最后一次刷新，末尾为同一过程的数据库摘要。第一次与第二次批准之间执行 page.reload()。拒绝后等卡片隐藏，再刷新并等待模型回复 status 出现后统计卡片。两次批准均未写入 C 的决定，拒绝后 C 为 reject，文件始终 0 字节。head 仅比较最新快照与旧中断写入的快照 ID，advanced 不代表暂停已经解除。英文预跑提示和结果相同，外围接口未全部接入，归档以中文复测为准。

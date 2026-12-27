@@ -1,0 +1,15 @@
+158.0.8127.0
+["approve",409,"no_pending_approval"]
+card 审批提交失败。请检查所选决定后重试。 toast [ '该审批已不再挂起，请重新加载对话后重试。' ]
+["approve",409,"no_pending_approval"]
+card 审批提交失败。请检查所选决定后重试。 toast [ '该审批已不再挂起，请重新加载对话后重试。' ]
+["reject",200,null]
+cleared
+reloaded cards 0
+{"event": "visible", "http": 200, "thread": "interrupted", "pending": true, "tools": ["A:success", "B:success", "D:success"]}
+{"event": "initial", "runs": ["running"], "C": [], "writes": ["__interrupt__"], "head": "pause", "bytes": 0}
+{"event": "crash", "runs": ["running"], "C": [], "writes": ["__interrupt__"], "head": "pause", "bytes": 0}
+{"event": "restarted", "runs": ["error/orphan_recovered"], "C": [], "writes": ["__interrupt__"], "head": "pause", "bytes": 0}
+{"event": "submit", "runs": ["error/orphan_recovered", "error"], "C": [], "writes": ["__interrupt__"], "head": "advanced", "bytes": 0}
+{"event": "submit", "runs": ["error/orphan_recovered", "error", "error"], "C": [], "writes": ["__interrupt__"], "head": "advanced", "bytes": 0}
+{"event": "submit", "runs": ["error/orphan_recovered", "error", "error", "success"], "C": ["reject"], "writes": ["__interrupt__", "__resume__", "messages", "branch:to:RunInputAdmissionMiddleware.before_model"], "head": "advanced", "bytes": 0}

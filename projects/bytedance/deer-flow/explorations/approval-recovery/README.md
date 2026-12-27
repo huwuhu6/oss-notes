@@ -12,7 +12,7 @@
 | P2、P8、P9 原答复能否找回，编辑、撤销、重试有什么差别 | [恢复与接口](experiments/single-tool/README.md#p2-恢复输入与历史) · [结论](#p2-恢复证据与边界) | 48d4b7e，12 组 Gateway + SQLite，另做 LangGraph 重放对照 |
 | P2 批准在哪一步消失，主动刷盘能保留什么 | [原版与刷盘对照](experiments/single-tool/README.md#p2-原版审批与事件对照) · [结论](#p2-审批行与事件) | 53d6666，Gateway + SQLite + Journal 缓冲 |
 | P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
-| P10 重读审批能否消除 409 | [普通与流式对照](experiments/crash-matrix/README.md#p10-就绪窗口) · [判断](#p10-审批就绪) | a908bea，6 组 Gateway + SQLite，前端仅查源码 |
+| P10 重读审批能否消除 409 | [普通与流式对照](experiments/crash-matrix/README.md#p10-就绪窗口) · [判断](#p10-审批就绪) | a908bea，6 组 Gateway + SQLite，另有 [Chromium 复核](experiments/crash-matrix/README.md#p10-浏览器复核) |
 | P3–P5、P10 是短暂冲突还是重启后仍阻塞 | [矩阵说明](experiments/crash-matrix/README.md) · [汇总](experiments/crash-matrix/matrix.csv)，比较 live / early / worker | 64c63b1，接口与进程退出，未测 UI |
 | P1、P7 同时审批是否会混淆工具 | [双工具说明](experiments/approval-controls/README.md#p1-与-p7-双工具复测) · [轨迹](experiments/approval-controls/mixed-53d6666.jsonl) | 53d6666 + 第二版候选，Full/Delta，8 组进程实验 |
 | P1 模型看到什么，P2 独立事件是否保留批准 | [复跑说明](experiments/single-tool/README.md#p1-与-p2复测-50aa5d2) · [原版](experiments/single-tool/before-50aa5d2.jsonl) · [候选版](experiments/single-tool/after-50aa5d2.jsonl) · [事件](experiments/single-tool/db-50aa5d2.jsonl) | 50aa5d2，Gateway 进程退出、模型输入、SQLite |
@@ -127,7 +127,12 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 [运行管理器](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/backend/packages/harness/deerflow/runtime/runs/manager.py#L1722-L1730)需要匹配审批 ID 的等待 Run。[Gateway](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/backend/app/gateway/services.py#L3526-L3549)找不到时拒绝批准，只给匹配当前暂停的全拒绝保留恢复路径。不能仅凭残留中断放开执行，参见 P6 的消费后反例。
 
-**网页待验证。** [请求提取](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L210-L242)可从线程中断直接构造卡片，[普通审批按钮](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/components/workspace/messages/message-list.tsx#L1952-L1958)受 [isLoading](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L4339-L4343) 限制。持续连接时可能已挡住提前点击。若 [错误映射](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L2194-L2202)命中，[中文提示](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/i18n/locales/zh-CN.ts#L2166)建议重新加载重试。下一步确认重启后实际提示、刷新及全拒绝入口。只有确认误导用户才考虑改提示，不能把普通过期审批也判成崩溃。
+**页面条件。** [请求提取](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L210-L242)可从线程中断直接构造卡片，[普通审批按钮](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/components/workspace/messages/message-list.tsx#L1952-L1958)受 [isLoading](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L4339-L4343) 限制。持续连接时可能已挡住提前点击。
+
+**重启后网页实测。** [普通聊天页](experiments/crash-matrix/p10-web-a908bea.txt)两次点击全部批准，中间整页刷新。两次均提交原 request_id 并收到 409。弹窗称审批已不再挂起，建议重新加载，卡片同时建议检查决定后重试。全部拒绝并结束返回 200，Run 成功，再刷新卡片数为零。[错误映射](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L2194-L2202)和[卡片通用失败提示](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/components/workspace/messages/human-input-card.tsx#L703-L719)来源不同。测试没有模拟用户在崩溃前抢点。
+
+**建议范围。** 值得先验证前端提示修正。对 no_pending_approval 先刷新审批数据，只有同一请求仍可见且允许全拒绝时，说明本次无法批准、可放弃本批操作。避免同时显示通用重试提示，不自动拒绝或执行。对照其他标签页已答复、请求已换、刷新失败、普通网络失败和 live 子代理。不能根据 409 断言工具从未执行。[#9502](https://github.com/bytedance/deer-flow/pull/9502)处理协调 Worker 的旧快照，本例普通线程刷新后服务端仍返回审批。对比 da4424c 与 a908bea，改动集中在 GitHub 注册和 Agent 存储，未在新提交重跑。
+
 
 ## P3-P6-P10：审批阻塞
 

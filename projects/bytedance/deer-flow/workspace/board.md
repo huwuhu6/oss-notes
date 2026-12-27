@@ -13,7 +13,7 @@
 | P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
 | P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
 | P9 | 编辑参数后批准再崩溃 | 待推进 | — | P2 已验证编辑内容落盘，恢复拒绝后 payload 仍是编辑参数，decision 为 reject | 如独立推进，补写前崩溃对照，区分授权参数与已执行参数 | [对照](../explorations/approval-recovery/README.md#p2-恢复证据与边界) |
-| P10 | 审批提前可见 | 研究中 | `P10-acfec66f84c9` | a908bea 普通接口四组、流式冲突两组复现。early 重读同一审批仍无法批准 | 验证网页刷新及错误提示，保留全拒绝路径，不重复上游等待测试 | [就绪窗口](../explorations/approval-recovery/README.md#p10-审批就绪) |
+| P10 | 审批提前可见 | 研究中 | `P10-acfec66f84c9` | a908bea 重启后网页两次批准均 409，刷新仍提示重试，全拒绝后卡片消失 | 验证同一请求仍在时的提示修正，对照正常过期、换批及网络失败 | [网页证据与边界](../explorations/approval-recovery/README.md#p10-审批就绪) |
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
 | T2 | 响应 ID 续接（源自 T1） | 研究中 | `T2-e2326f53e0cf` | 288f311 主链模拟 6 例续接截断 ID，候选 88 项通过。#9312 关闭未合并 | 先核实 #9312 关闭原因及原作者后续，再决定是否补充复现。真实服务端未测 | [主链实验](../explorations/response-history/README.md#主链复测) |
