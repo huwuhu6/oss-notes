@@ -60,3 +60,16 @@ run.py 使用临时目录，子进程通过 os._exit(77) 模拟突然退出，�
 复测时若只取 P6 三组，用 `python run.py upstream pause admit consume --storage both --jobs 2 > p6.jsonl`。verify.py 要求这六条键齐全，另有键也会比较。匹配表示复现旧行为。若要判断审批后的动作是否生效，继续读 terminal、finalDB、file_bytes 和工具进入次数。
 
 原表 single、natural、writes、advance 的追问异常与反例，后续见[关闭审批后的独立验证](../../../pending-tool-results/experiments/gateway/README.md)。审批故障的历史结论不随 #9740 合并而改变。
+
+## P10 就绪窗口
+
+[a908bea](https://github.com/bytedance/deer-flow/commit/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb)，Linux、Python 3.12.16、后端 uv.lock，LangGraph 1.2.14、LangChain 1.3.14。按[环境说明](../../../../workspace/environment.md)同步依赖。将 run.py、probe.py、[readiness.py](readiness.py) 复制到空目录运行，DF 指向独立检出的绝对路径。最后一组只在临时副本改写 probe.py。
+
+```bash
+py="$DF/backend/.venv/bin/python"
+"$py" run.py "$DF" live early --storage both --jobs 2 > plain.jsonl
+"$py" readiness.py
+"$py" run.py "$DF" live early --storage full --jobs 2 > stream.jsonl
+```
+
+[普通接口](p10-a908bea.jsonl)四条与 results.json 同名键逐项相等。[流式对照](p10-stream-a908bea.jsonl)在预期冲突的批准前额外查 Run 列表，向 /runs/stream 提交一次批准，断言 409 并重读同一个 request_id。后续操作仍用 /runs，early 多一条失败 Run。收集时打开了子进程 stderr 用于诊断。live 是人为延迟场景名，与子代理 live 审批无关。未测浏览器、流式成功响应或自然触发频率。见[判断](../../README.md#p10-审批就绪)。
