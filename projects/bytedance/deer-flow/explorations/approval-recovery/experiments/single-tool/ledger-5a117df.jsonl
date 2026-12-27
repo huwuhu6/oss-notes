@@ -1,0 +1,6 @@
+{"case": "different_paths", "same_expected": false, "same_by_approved_receipt": false, "same_by_compact": false}
+{"case": "same_path", "same_expected": true, "same_by_approved_receipt": true, "same_by_compact": true}
+{"case": "narration", "same_expected": true, "same_by_approved_receipt": false, "same_by_compact": true}
+{"case": "business_description", "same_expected": false, "same_by_approved_receipt": false, "same_by_compact": false}
+{"synthetic_decline": true, "receipt_outer": true, "stamped": true}
+{"synthetic_decline": true, "receipt_outer": false, "stamped": false}

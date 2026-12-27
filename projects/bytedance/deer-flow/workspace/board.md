@@ -12,7 +12,7 @@
 | P6 | 消费等待与图进度不同步 | 待推进 | `P6-bd1d4b387e40` | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
 | P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
 | P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
-| P9 | 审批编辑后的 Goal 计数和模型可见性 | 研究中 | `P9-6f37f9ed1b1a` | 5a117df 实测回执可对应提议或批准参数，单字段原型 738 项通过 | 复核可展示参数、脱敏及子代理，保留 P1、P7 恢复边界 | [回执与审批顺序](../explorations/approval-recovery/README.md#p9-回执与审批顺序) |
+| P9 | 审批编辑后的 Goal 计数和模型可见性 | 研究中 | `P9-6f37f9ed1b1a` | 只靠回执不满足开关与描述归一化，单字段原型通过关闭回执对照 | 保留原顺序，复核展示范围、元数据边界与子代理 | [回执能否替代审批信息](../explorations/approval-recovery/README.md#p9-回执能否替代审批信息) |
 | P10 | 审批提前可见 | 研究中 | `P10-acfec66f84c9` | a908bea 重启后网页两次批准均 409，刷新仍提示重试，全拒绝后卡片消失 | 验证服务端能否区分收尾中、可批准与只能拒绝，复用前端刷新顺序保护 | [网页证据与边界](../explorations/approval-recovery/README.md#p10-审批就绪) |
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |

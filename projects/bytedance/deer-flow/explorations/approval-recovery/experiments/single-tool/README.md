@@ -376,3 +376,17 @@ python -m pytest -q tests/test_{tool_approval,goal_operation_progress,goal_opera
 - [Gateway 对照](compact_gateway.py) · [3 组结果](compact-5a117df.jsonl)。模型输入直接取自下一轮，Goal 使用线程 API 读回的消息运行格式化与计数函数，未实际调用评估模型。Gateway 对照后微调了评估说明换行和文本块重复渲染，后两处由独立检查及回归覆盖。
 
 首次七个模块 661 通过、1 项空白行耗时测试失败，Goal runtime 另跑 76 项通过。最终八个模块一起重跑 738 通过，1 项 Starlette 弃用提示。未跑全量后端。
+
+## P9 回执能否替代审批信息
+
+沿用上节环境和两个补丁。BASE_HARNESS 指向未打补丁的 5a117df 中包含 deerflow 目录的 packages/harness，PROBES 指向本目录。用打过补丁的 backend 运行。基线只替换 harness，Gateway 与测试夹具相同。
+
+```bash
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+BASE_HARNESS=/absolute/path/to/clean/backend/packages/harness python "$PROBES/receipt_off.py" .. not-executed
+env -u BASE_HARNESS python "$PROBES/receipt_off.py" .. not-executed
+python "$PROBES/ledger_compare.py"
+```
+
+- [关闭回执](receipt_off.py) · [两版各两组结果](receipt-off-5a117df.jsonl)。脚本模型、Full、TestClient、SQLite 和真实文件写入。读取线程消息后运行 Goal 操作识别函数。首轮试过同一批两次写 D，第二条没有提供可比的成功样本，改用独立线程，逐条断言成功且正文为 OK。
+- [回执比较](ledger_compare.py) · [6 个对照](ledger-5a117df.jsonl)。人为给真实回执中间件传入批准参数，比较原始回执的工具名、参数摘要、结果摘要和字节数与原型生成的操作键。另用合成拒绝检查提前返回的覆盖范围。这里未替换上游实际中间件顺序，也未进行线上模型测试。
