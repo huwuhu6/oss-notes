@@ -1,0 +1,97 @@
+diff --git a/backend/packages/harness/deerflow/approvals/middleware.py b/backend/packages/harness/deerflow/approvals/middleware.py
+index c3f513b..4b643e3 100644
+--- a/backend/packages/harness/deerflow/approvals/middleware.py
++++ b/backend/packages/harness/deerflow/approvals/middleware.py
+@@ -21,4 +21,5 @@ from deerflow.agents.middlewares.tool_call_metadata import clone_ai_message_with
+ from deerflow.approvals.policy import action_fingerprint, canonical_json, digest, effective_outcome, is_routine_tool, permits_thread_grant, resolve_mode, tool_descriptor
+ from deerflow.approvals.reviewer import REVIEW_POLICY_VERSION, review_operation
++from deerflow.runtime.goal_progress import record_approved_args
+ from deerflow.runtime.run_origin import origin_kind_of
+ from deerflow.utils.messages import get_original_user_content_text
+@@ -263,5 +264,8 @@ class ToolApprovalMiddleware(AgentMiddleware):
+         except Exception:
+             return denial(request, "The approval service is unavailable. The operation requires a fresh review.")
+-        return decision if isinstance(decision, ToolMessage) else await handler(decision)
++        if isinstance(decision, ToolMessage):
++            return decision
++        result = await handler(decision)
++        return record_approved_args(request.tool_call, decision.tool_call, result)
+
+     def wrap_tool_call(self, request, handler):
+@@ -277,3 +281,6 @@ class ToolApprovalMiddleware(AgentMiddleware):
+         except Exception:
+             return denial(request, "The approval service is unavailable. The operation requires a fresh review.")
+-        return decision if isinstance(decision, ToolMessage) else handler(decision)
++        if isinstance(decision, ToolMessage):
++            return decision
++        result = handler(decision)
++        return record_approved_args(request.tool_call, decision.tool_call, result)
+diff --git a/backend/packages/harness/deerflow/runtime/goal_progress.py b/backend/packages/harness/deerflow/runtime/goal_progress.py
+index c975cf7..b233ef3 100644
+--- a/backend/packages/harness/deerflow/runtime/goal_progress.py
++++ b/backend/packages/harness/deerflow/runtime/goal_progress.py
+@@ -58,4 +58,40 @@ def previous_goal_operations(goal: Mapping[str, Any]) -> dict[str, Any] | None:
+
+
++_EDIT = "deerflow_goal_approved_args"
++
++
++def _args_key(name: str, args: dict, *, operation: bool = False) -> str:
++    if operation and name in _UI_NARRATION_TOOLS and "description" in args:
++        args = {key: value for key, value in args.items() if key != "description"}
++    return hashlib.sha256(json.dumps(args, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
++
++
++def record_approved_args(proposal: dict, actual: dict, result: Any) -> Any:
++    if not isinstance(result, ToolMessage) or result.tool_call_id != proposal["id"]:
++        return result
++    extra = dict(result.additional_kwargs)
++    extra.pop(_EDIT, None)
++    name = proposal["name"]
++    if proposal["args"] != actual["args"] and result.status == "success":
++        extra[_EDIT] = {
++            "id": proposal["id"],
++            "name": name,
++            "proposal": _args_key(name, proposal["args"]),
++            "actual": _args_key(name, actual["args"]),
++            "operation": _args_key(name, actual["args"], operation=True),
++        }
++    return result.model_copy(update={"additional_kwargs": extra}) if extra != result.additional_kwargs else result
++
++
++def _approved_args(value: Any, call: dict, canonical: dict) -> dict | None:
++    if not isinstance(value, dict) or value.get("id") != call["id"] or value.get("name") != call["name"] or value.get("proposal") != canonical["args_sha256"]:
++        return None
++    for k in ("actual", "operation"):
++        digest = value.get(k)
++        if not isinstance(digest, str) or len(digest) != len(canonical["args_sha256"]) or not all(c in "0123456789abcdef" for c in digest):
++            return None
++    return value
++
++
+ def _successful_operation_key(call: dict[str, Any], message: Any) -> str | None:
+     name = call.get("name")
+@@ -81,9 +117,10 @@ def _successful_operation_key(call: dict[str, Any], message: Any) -> str | None:
+     # timestamp is discarded; only the existing fingerprint fields are retained.
+     canonical = make_tool_receipt(call, status_message)
++    edit = _approved_args(kwargs.get(_EDIT), call, canonical)
+     matching = (
+         is_valid_receipt(receipt)
+         and receipt["tool_call_id"] == call["id"]
+         and receipt["tool_name"] == name
+-        and receipt["args_sha256"] == canonical["args_sha256"]
++        and (receipt["args_sha256"] == canonical["args_sha256"] or (edit and receipt["args_sha256"] == edit["actual"]))
+         and receipt["output_bytes"] >= 0
+         and len(receipt["output_sha256"]) == len(canonical["output_sha256"])
+@@ -99,10 +136,5 @@ def _successful_operation_key(call: dict[str, Any], message: Any) -> str | None:
+     else:
+         fingerprint = canonical
+-    args_key = fingerprint["args_sha256"]
+-    if name in _UI_NARRATION_TOOLS and "description" in args:
+-        # Validate the receipt against raw arguments above. Only repetition
+-        # identity excludes narration; native receipts remain unchanged.
+-        operation_args = {key: value for key, value in args.items() if key != "description"}
+-        args_key = hashlib.sha256(json.dumps(operation_args, sort_keys=True, default=str).encode("utf-8")).hexdigest()[: len(canonical["args_sha256"])]
++    args_key = edit["operation"] if edit else _args_key(name, args, operation=True)
+     body = json.dumps([name, args_key, fingerprint["output_sha256"], fingerprint["output_bytes"]])
+     return hashlib.sha256(body.encode("utf-8")).hexdigest()

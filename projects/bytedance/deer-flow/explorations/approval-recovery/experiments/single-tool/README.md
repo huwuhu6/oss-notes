@@ -258,3 +258,29 @@ done
 - read 先写 A，再连续三次读取。same 每次提议 A。base 和 trial 依次提议 A、B、C，后两次都改回 A。只有 A 存在，每次读到 ok。评估器始终返回未完成。在第三次读取后截断观测，waiting_for_input 表示又发起一轮审批，未批准下一轮。初始写入和首次读取各算一次新操作。
 - trial 仅在实验进程包装异步审批和进度计算。审批返回后，用原提议和交给处理器的参数各计算一次成功操作标识，附在同一个 ToolMessage。统计时先走原逻辑，仍能认出原操作才使用编辑后标识。新增字段只含两个标识。未修改模型提议、停止条件或原始回执。
 - [六项函数对照](operation-checks-317f7af.jsonl)使用模拟处理器和真实操作标识函数。检查编辑、未改参数、只改描述、失败、结果正文变化和旧消息。changed_output 与 legacy 验证回退到原行为，不能证明输出转换后仍按实际参数计数。
+
+## P9 分开记录参数和输出
+
+[317f7af](https://github.com/bytedance/deer-flow/commit/317f7affa32da3d861b20790e6eaaae2c0441a05)，Linux、CPython 3.12.16、该版 uv.lock。[实验补丁](args-317f7af.patch)只在独立 harness 副本应用。[Gateway 轨迹](args-317f7af.jsonl)在每行加 probe 标明脚本和参数。[回归与对照](test_edited_output.py)复用上游测试夹具。
+
+按[环境说明](../../../../workspace/environment.md)准备独立检出。复制以上补丁和测试、[goal_path.py](goal_path.py)、[reverse_goal.py](reverse_goal.py) 至临时目录 PROBES。设 LAB 为另一个空临时目录的绝对路径，在 backend 执行。
+
+```bash
+cp -r packages/harness/deerflow "$LAB/"
+git -C "$LAB" apply -p4 "$PROBES/args-317f7af.patch"
+export PYTHONPATH="$LAB:$PWD/packages/extension-api:$PWD:$PWD/tests"
+uv run python -c 'import deerflow; print(deerflow.__file__)'
+for c in full-edit delta-edit full-off; do
+  uv run python "$PROBES/goal_path.py" "$c" || exit 1
+done
+for c in full-edit delta-edit; do
+  uv run python "$PROBES/reverse_goal.py" "$c" || exit 1
+done
+uv run python -m pytest tests/test_goal_operation_progress.py tests/test_goal_operation_progress_worker.py tests/test_tool_approval.py tests/test_tool_receipt.py tests/test_tool_receipt_middleware.py "$PROBES/test_edited_output.py" -q --tb=short
+```
+
+- 五组 Gateway 保留[四文件](#p9-四文件-goal)和[反向读取](#p9-反向去重与操作标识)输入。模型和完成判定由脚本控制。按写入文件及是否再次要求审批验证，未以第四轮成功瞬间的 active 判定清理结果。
+- 大输出对照使用合成 ls 消息与真实 _patch_tool_message。最初用 read_file 时正文未发生变化，该工具默认豁免，已排除这组。测试先断言预览替换成功，再比较提议、实际参数、原始输出和调用编号变化。没有执行真实 ls 或远端存储。序列化组使用 model_dump，不等同于压缩恢复。
+- 旧方案按 operation_control.py 的前后标识规则做函数级复算。无回执或回执无关且存在输出转换标记时，沿用上游逻辑，不认定新成功。普通旧消息没有审批摘要，保留原有行为。
+
+回归结果为 234 项通过（上游 212 项、实验 22 项），1 条 Starlette TestClient 弃用提示。未跑全量后端测试。
