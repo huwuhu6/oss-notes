@@ -1,0 +1,8 @@
+{"case": "same_proposal", "proposals": [["A"], ["A"]], "executed": [["B"], ["D"]], "distinct_before": 1, "distinct_after": 2, "planned_hash_changed": true, "written_before": ["A"], "written_after": ["D"], "goal_sees_edit": true}
+{"case": "same_execution", "proposals": [["A"], ["C"]], "executed": [["B"], ["B"]], "distinct_before": 2, "distinct_after": 1, "planned_hash_changed": true, "written_before": ["C"], "written_after": ["B"], "goal_sees_edit": true}
+{"case": "two_calls_reversed", "proposals": [["A", "C"]], "executed": [["B", "D"]], "distinct_before": 2, "distinct_after": 2, "planned_hash_changed": true, "written_before": ["A", "C"], "written_after": ["B", "D"], "goal_sees_edit": true}
+{"case": "mixed", "proposals": [["A", "C"]], "executed": [["B", "C"]], "distinct_before": 2, "distinct_after": 2, "planned_hash_changed": true, "written_before": ["A", "C"], "written_after": ["B", "C"], "goal_sees_edit": true}
+{"case": "no_edit", "proposals": [["A", "C"]], "executed": [["A", "C"]], "distinct_before": 2, "distinct_after": 2, "planned_hash_changed": false, "written_before": ["A", "C"], "written_after": ["A", "C"], "goal_sees_edit": false}
+{"case": "unchanged", "settled": true, "written": ["A"]}
+{"case": "rewrite", "settled": false, "written": []}
+{"case": "split", "settled": true, "written": ["B"]}

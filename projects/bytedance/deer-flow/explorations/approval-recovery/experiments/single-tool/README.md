@@ -312,3 +312,19 @@ uv run python "$PROBES/restart_edit.py"
 - 阻塞 I/O 套件分组执行。整套预检在飞书 SDK 导入处停滞，预加载 lark_oapi 后飞书文件和转换两模块 11 项通过。其余 553 通过、1 跳过、4 失败。用未改的 317f7af harness 重跑 test_gateway_health_ssl.py，12 通过，同样 4 项失败，涉及代理加载和 NO_PROXY。未跑全量后端测试。
 
 上列 9 个测试模块共 421 通过，1 项 Starlette TestClient 弃用提示。修改的 6 个 Python 文件通过 Ruff 检查及格式校验。
+
+## P9 提议和执行
+
+在已同步依赖的 DeerFlow backend 目录运行，PROBES 指向本目录的绝对路径。前两个脚本使用 e70dd912f6ebf0ff35fa0b04689d34bdc35621a1 的未修改 harness，第三个使用 317f7af 加 review-317f7af.patch。使用 Python 3.12.16，保留本目录里的辅助脚本。
+
+```bash
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+uv run python "$PROBES/edit_views.py"
+uv run python "$PROBES/paired_views.py"
+# 切换至候选补丁环境后在其 backend 下重新设置上述 PYTHONPATH
+uv run python "$PROBES/view_gateway.py" .. not-executed
+```
+
+- [edit_views.py](edit_views.py) 的 [26 条结果](edit-views-e70dd91.jsonl) 包括 SQLite 新旧快照、LangGraph 并发写回、离线 Responses 请求和 Goal 操作去重。带 previous_response_id 续接时，本地把调用全改成 B 也不会重发调用。取消续接并回放才发送 B。只修改本次结果副本可以随续接发送说明。对于不同提议改成同一 B，直接把说明混入结果会影响去重，除非已有与 B 匹配的原始结果凭据。
+- [paired_views.py](paired_views.py) 的 [8 条结果](paired-views-e70dd91.jsonl) 用合成路径元数据测试按次配对、逆序返回、混合审批、未编辑对照和同一 Run 的循环检测。split 在测试中替换观察函数，保留提议哈希，按执行路径记写入。
+- [view_gateway.py](view_gateway.py) 的 [4 条结果](view-gateway-317f7af.jsonl) 使用 TestClient、SQLite、真实文件工具和脚本模型。模型按编辑提示读回文件，没有提示时读原路径。候选补丁计数正确，但只返回 OK 时读 A 失败。实验在工具结果中附加测试路径信息，仅对请求副本渲染，Full 和 Delta 均读 B 成功。Goal 原始对话格式化结果仍缺 B，显式传入副本才可见。这里只检查格式化文本和离线写入路径推断，没有调用线上模型或执行完整 Goal 判定。

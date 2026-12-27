@@ -1,0 +1,26 @@
+{"mode": "full", "update": "left_first", "before": ["A", "C"], "after": ["A", "D"]}
+{"mode": "full", "update": "right_first", "before": ["A", "C"], "after": ["B", "C"]}
+{"mode": "full", "update": "combined", "before": ["A", "C"], "after": ["B", "D"]}
+{"mode": "full", "update": "keep", "before": ["A", "C"], "after": ["A", "C"]}
+{"mode": "delta", "update": "left_first", "before": ["A", "C"], "after": ["A", "D"]}
+{"mode": "delta", "update": "right_first", "before": ["A", "C"], "after": ["B", "C"]}
+{"mode": "delta", "update": "combined", "before": ["A", "C"], "after": ["B", "D"]}
+{"mode": "delta", "update": "keep", "before": ["A", "C"], "after": ["A", "C"]}
+{"fanout": "per_task", "paths": ["A", "D"], "results": ["B", "D"]}
+{"fanout": "merge", "paths": ["B", "D"], "results": ["B", "D"]}
+{"provider": "call_only", "local": "B", "block": "A", "chained": true, "sent_calls": [], "sent_results": ["same"]}
+{"provider": "rewrite_all", "local": "B", "block": "B", "chained": true, "sent_calls": [], "sent_results": ["same"]}
+{"provider": "replay", "local": "B", "block": "B", "chained": false, "sent_calls": ["B"], "sent_results": ["same"]}
+{"provider": "project_result", "local": "A", "block": "A", "chained": true, "sent_calls": [], "sent_results": ["User edited path A to B. Result: same"]}
+{"storage": "original", "raw_receipt": "none", "inline_note": false, "same_operation": false}
+{"storage": "original", "raw_receipt": "none", "inline_note": true, "same_operation": false}
+{"storage": "original", "raw_receipt": "original", "inline_note": false, "same_operation": false}
+{"storage": "original", "raw_receipt": "original", "inline_note": true, "same_operation": false}
+{"storage": "original", "raw_receipt": "executed", "inline_note": false, "same_operation": false}
+{"storage": "original", "raw_receipt": "executed", "inline_note": true, "same_operation": false}
+{"storage": "executed", "raw_receipt": "none", "inline_note": false, "same_operation": true}
+{"storage": "executed", "raw_receipt": "none", "inline_note": true, "same_operation": false}
+{"storage": "executed", "raw_receipt": "original", "inline_note": false, "same_operation": true}
+{"storage": "executed", "raw_receipt": "original", "inline_note": true, "same_operation": false}
+{"storage": "executed", "raw_receipt": "executed", "inline_note": false, "same_operation": true}
+{"storage": "executed", "raw_receipt": "executed", "inline_note": true, "same_operation": true}

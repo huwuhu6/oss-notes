@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 审批后如何理解一次操作 | [提议和执行](#p9-提议和执行) · [复现](experiments/single-tool/README.md#p9-提议和执行) | 同一 Run 的结果配对、并发回写和模型读回 |
 | P9 候选版代码和压缩恢复验证 | [完整补丁](experiments/single-tool/review-317f7af.patch) · [审查顺序](#p9-候选补丁审查) | 317f7af，421 项通过、5 组 Gateway、2 组跨进程 |
 | P9 输出变成预览后能否保留实际操作 | [补丁与测试](experiments/single-tool/README.md#p9-分开记录参数和输出) · [方案比较](#p9-独立参数摘要) | 317f7af，5 组 Gateway、234 项定向测试 |
 | P9 不同提议最终都读 A 会继续吗 | [读写对照](experiments/single-tool/README.md#p9-反向去重与操作标识) · [结论](#p9-重复读取被算作新进展) | 317f7af，7 组 Gateway、6 项函数对照 |
@@ -322,3 +323,23 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 | 三个测试模块和 docs/guide/context.md | 从图执行、消息、Worker 三层验证。Full 和 Delta 另做独立进程复测 | 压缩后保留的调用对重开后仍按编辑值去重，原值仍可算新进展 |
 
 **边界。** 此版处理审批传给下游的参数。内置文件引用解析通常在审批前，若存在则从当前 AI 消息取原提议。没有覆盖任意第三方工具在审批后改参。摘要不保存参数原文，模型仍无法从 OK 得知新路径。历史消息缺失的编辑值无法补齐。补丁未发往上游。
+
+## P9 提议和执行
+
+模型两次都想写 A，用户分别改成 B 和 D，两次都返回 OK。模型重复了提议，Agent 却写了两个文件。反过来，模型先提 A 再提 C，用户都改成 B，输出也相同，Goal 只能得到一种成功操作。这两组在未修改的上游分别计为 1 和 2，给 Goal 单独传入按实际路径构造的消息副本后变为 2 和 1。操作数只是一项进展证据，不能单独判定任务完成或陷入循环。参见 [Goal 的进展判定背景](https://github.com/bytedance/deer-flow/pull/7271)。
+
+为什么不直接把历史调用改成 B？[循环检测中间件](https://github.com/bytedance/deer-flow/blob/e70dd912f6ebf0ff35fa0b04689d34bdc35621a1/backend/packages/harness/deerflow/agents/middlewares/loop_detection_middleware.py#L1419-L1436) 在结果回来前已记下提议。用同一 Run 连续调用两次 after_model，观察它能否把结果归到先前的提议，以及记下哪个文件被写入。
+
+| 处理方式 | 结果配对 | 已写入路径 |
+| --- | --- | --- |
+| 只保留 A | 成功 | A |
+| 整条改成 B | 失败 | 无 |
+| 用 A 配对，用 B 记录写入 | 成功 | B |
+
+这里验证的是同一 Run 的状态变化。跨 Run 恢复能否沿用这段状态还需验证，也没有观察到实际误停。
+
+旧 Checkpoint 和新 Checkpoint 可以表达不同阶段。真正的问题出在并行编辑。两个任务都从同一条含 A、C 的消息出发，分别生成 B、C 和 A、D，按相同消息 ID 写回，后者覆盖前者。反向写入则丢失 D。Full 和 Delta 重新打开后都能读到旧的 A、C。合并后一次写回能保留 B、D。这是对备选实现的模拟，未证明上游已发生这种覆盖。
+
+建议保留原始调用和原始结果，将编辑信息关联到这一次工具结果。模型和 [Goal 评估器](https://github.com/bytedance/deer-flow/blob/e70dd912f6ebf0ff35fa0b04689d34bdc35621a1/backend/packages/harness/deerflow/runtime/goal.py#L378-L419) 各自在构造输入时看到 A 改成 B。Goal 计数使用执行参数和原始结果，避免把说明文字差异计成进展。循环检测保留提议用于配对，执行效果按结果记录。批准、尝试和成功要分开，不能从批准 B 推出已写入 B。
+
+[复现实验](experiments/single-tool/README.md#p9-提议和执行) 只用路径演示。现有候选补丁只修正 Goal 计数，参数摘要无法还原 B。下一步验证跨 Run 恢复、失败和编辑信息的保存范围，尤其是大参数和不宜重复展示的值。
