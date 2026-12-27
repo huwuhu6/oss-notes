@@ -342,3 +342,15 @@ uv run python "$PROBES/batch_notice.py" .. not-executed
 - [批量提交](batch_probe.py) 的 [16 条记录](batch-317f7af.jsonl) 用 raw、pre、post、view 对照原候选、恢复时统一更新、结果返回后统一更新和仅展示编辑。batches 是构造两条中断映射的次数。stored 来自线程 API，model 和 notes 来自下一次脚本模型输入，files 来自文件系统。
 - [边界实验](batch_boundary.py) 的 [4 条记录](boundary-317f7af.jsonl) 观察循环检测使用的作用域和已有记录。stop 在第二条获批后用错误回执替代写入。顶层 status 表示 Run 结束状态，单个工具状态见 results。
 - [批准参数与状态分开展示](batch_notice.py) 的 [2 条记录](notice-317f7af.jsonl) 中，模型收到 B 成功和 D 错误，实际只有 B 文件。注入的错误回执是普通文本，不能直接按 JSON 解析，夹具在没有结构化封装时保留原文作为 content。未测试多模态、无回执或进程崩溃。
+
+## P9 设计定稿
+
+在上游 d6ca62b70695162439704a87f40e581da43cab0f 应用现有 review-317f7af.patch，复用已同步的 Python 3.12 环境。PROBES 指向本目录的绝对路径。从 backend 运行。
+
+```bash
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+python -m pytest -q tests/test_{goal_operation_progress,goal_operation_progress_worker,tool_approval,tool_receipt,tool_receipt_middleware,tool_result_meta}.py
+python "$PROBES/design_probe.py"
+```
+
+计数候选补丁 361 项通过，1 项 Starlette 弃用提示。[展示实验](design_probe.py) 和 [12 条输出](design-d6ca62b.jsonl) 独立于上述测试。用合成消息调用真实计数、工具结果封装、Goal 格式化和消息 JSON 往返。实验手动添加展示字段，未接入正式中间件。参数 47、200037、500037 字节时提示均为 87 字节，只计算提示对象。普通错误和结构化错误均计 0。4000 字符结果把末尾提示挤出 Goal 的 600 字符窗口，前置后可见。正式实现应独立渲染提示，勿把展示文本混入操作指纹。此轮未跑全量后端、在线模型或正式展示实现的 Gateway 测试。

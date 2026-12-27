@@ -1,0 +1,12 @@
+{"case": "body-10", "argument_bytes": 47, "notice_bytes": 87, "notice": {"arguments_changed": true, "path_changed": true, "approved_path": "B", "other_changes": true}, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "body-200000", "argument_bytes": 200037, "notice_bytes": 87, "notice": {"arguments_changed": true, "path_changed": true, "approved_path": "B", "other_changes": true}, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "body-500000", "argument_bytes": 500037, "notice_bytes": 87, "notice": {"arguments_changed": true, "path_changed": true, "approved_path": "B", "other_changes": true}, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "path", "argument_bytes": 28, "notice_bytes": 66, "notice": {"arguments_changed": true, "path_changed": true, "approved_path": "B"}, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "body-only", "argument_bytes": 37, "notice_bytes": 47, "notice": {"arguments_changed": true, "other_changes": true}, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "failure", "argument_bytes": 28, "notice_bytes": 66, "notice": {"arguments_changed": true, "path_changed": true, "approved_path": "D"}, "operations": 0, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "plain-failure", "argument_bytes": 28, "notice_bytes": 66, "notice": {"arguments_changed": true, "path_changed": true, "approved_path": "D"}, "operations": 0, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "long-path", "argument_bytes": 2427, "notice_bytes": 46, "notice": {"arguments_changed": true, "path_changed": true}, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "unknown-tool", "argument_bytes": 39, "notice_bytes": 26, "notice": {"arguments_changed": true}, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": true, "model_notice": true}
+{"case": "unchanged", "argument_bytes": 28, "notice_bytes": 0, "notice": null, "operations": 1, "raw_goal_notice": false, "projected_goal_notice": false, "model_notice": false}
+{"case": "long-output", "trailing_visible": false, "leading_visible": true}
+{"case": "keys", "same_approved_same_key": true, "different_approved_different_key": true}
