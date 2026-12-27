@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 编辑后 Goal 会提前停止吗 | [复现](experiments/single-tool/README.md#p9-四文件-goal) · [结论](#p9-编辑路径让-goal-提前停跑) | 399b0f1、e7340a2，9 组 Gateway，含两组实验干预 |
 | P9 编辑路径后回执指向哪个文件 | [实验](experiments/single-tool/README.md#p9-改路径与回执) · [结论](#p9-改路径后的回执归属) | 399b0f1，8 组 Gateway + 3 组 Goal 函数对照 |
 | P9 编辑后的写入与模型看到的参数是否相同 | [脚本与结果](experiments/single-tool/README.md#p9-编辑参数与模型输入) · [结论](#p9-编辑参数与执行证据) | ecea155，Gateway + SQLite，6 组轨迹和 2 组正常对照 |
 | T3 审批恢复会自动接手排队消息吗 | [排队消息对照](experiments/single-tool/README.md#t3-排队消息对照) · [结论](#t3-审批前排队) | 288f311，普通 Web Gateway + SQLite，3 组 |
@@ -259,3 +260,18 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 **单改摘要不够。** [Goal 的进度计算](https://github.com/bytedance/deer-flow/blob/399b0f1881f0317c8a08b7831021b670cdf57bc7/backend/packages/harness/deerflow/runtime/goal_progress.py#L77-L108)会依据原提议校对回执。函数级对照中，已有 A 后，提议和摘要分别为 A/A、A/B、B/B 时新增操作数是 0、0、1。尚未证明实际 Goal 提前停止。
 
 优先验证保留原提议、单独传递实际操作证据的方案。成功时让模型能定位最终文件，避免回显正文。两种配置对相同编辑应有相同解释。保留外层回执对短路结果的覆盖，拒绝、失败和结果未知不得算作新成功。尚未验证候选实现。
+
+### P9 编辑路径让 Goal 提前停跑
+
+**已验证用户可见的影响。** [九组 Gateway 对照](experiments/single-tool/README.md#p9-四文件-goal)中，没有崩溃。目标是每轮写一个文件，共四个。审批改路径后，A、B、C 都写入成功，但第三轮结束后没有第四张审批卡。当前 Run 成功，Goal 仍 active，停止自动续跑的原因为 no_progress_detected。
+
+| 路径来源 | 每轮新增操作数 | 实际文件 |
+|---|---|---|
+| 模型直接提议不同路径 | 1、1、1、1 | A、B、C、D |
+| 模型始终提议 A，用户依次改路径 | 1、0、0 | A、B、C |
+| 编辑组关闭文件引用解析 | 1、0、0 | A、B、C |
+| 编辑组仅在进度计算时采用实际路径 | 1、1、1、1 | A、B、C、D |
+
+[上游 #7271](https://github.com/bytedance/deer-flow/pull/7271)用成功操作识别进展，避免回复相同导致提前停止。[进度计算](https://github.com/bytedance/deer-flow/blob/e7340a2398c88f1a0fae432a7d5a7552a4750025/backend/packages/harness/deerflow/runtime/goal_progress.py#L60-L109)仍按原调用配对，三次看到的都是 A 和 OK。[无进展计数](https://github.com/bytedance/deer-flow/blob/e7340a2398c88f1a0fae432a7d5a7552a4750025/backend/packages/harness/deerflow/runtime/goal.py#L720-L735)从 0 升到 2，触发[续跑上限判断](https://github.com/bytedance/deer-flow/blob/e7340a2398c88f1a0fae432a7d5a7552a4750025/backend/packages/harness/deerflow/runtime/runs/worker.py#L3190-L3201)。此前的函数级推断在 399b0f1 和 e7340a2 的 Full 均复现，399b0f1 另测 Delta。
+
+建议优先修正 Goal 对实际操作的识别。实验只替换路径，未解决模型如何得知编辑值。正式方案应避免复制原始正文，区分操作参数与描述字段，并验证不同提议最终落到同一操作时仍去重。还需覆盖同步工具、错误和拒绝、旧消息兼容及压缩恢复。脚本模型验证特定序列的确定性后果，不估计线上频率。

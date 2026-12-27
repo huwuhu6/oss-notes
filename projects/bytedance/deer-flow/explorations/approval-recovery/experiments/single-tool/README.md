@@ -218,3 +218,25 @@ queued / pause / auto / final 分别为入队、暂停、观察自动派发、�
 - [路径四组](path-399b0f1.jsonl)。Full、Delta 各直接批准或只改路径，正文 ok。Gateway、SQLite 和文件工具真实运行。写入后先按模型历史提议读 hitl-test-1.txt，再由脚本指定 P9-B.txt 作对照。target_visible 检查首次读取前的消息正文和工具调用。读取会产生独立的 allow 事件，按原 request_id 查写入行。未模拟模型自主选路。
 - [回执四组](receipt-399b0f1.jsonl)。复用以上读写断言，从下一轮写入结果的 additional_kwargs 取 deerflow_tool_receipt，用上游 make_tool_receipt 分别对照原始调用和仅改路径的调用。original、changed 表示摘要匹配。末组只关闭 resolve_handles_in_args。未测浏览器、崩溃或真实模型。
 - [Goal 三组](goal-edit-399b0f1.jsonl)。独立构造消息对，先记一次写 A 成功，再换调用 ID，固定 OK 和相同正文，分别改变提议与回执。只跑 observe_goal_operations，未启动完整 Goal。
+
+## P9 四文件 Goal
+
+Linux、CPython 3.12.16、各版 backend/uv.lock。按[环境说明](../../../../workspace/environment.md)同步依赖，将 [goal_path.py](goal_path.py) 和 [effective_path.py](effective_path.py) 复制到同一个独立临时目录，PROBES 为其绝对路径。进入相应检出的 backend，每组单独启动进程。
+
+```bash
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+# 399b0f1881f0317c8a08b7831021b670cdf57bc7
+for c in full-direct full-edit full-off delta-direct delta-edit; do
+  .venv/bin/python "$PROBES/goal_path.py" "$c" || exit 1
+done
+# e7340a2398c88f1a0fae432a7d5a7552a4750025
+for c in full-direct full-edit full-fixed delta-fixed; do
+  .venv/bin/python "$PROBES/effective_path.py" "$c" || exit 1
+done
+```
+
+[初测五组](goal-path-399b0f1.jsonl) · [新基线四组](goal-path-e7340a2.jsonl)。使用上游 TestClient、SQLite、真实审批、文件工具和 Worker。模型每轮写一次 ok，再说同一句话。评估器固定前三轮未完成、第四轮满足，独立断言文件名和内容。没有外部模型请求。每次等待审批或 Run 结束后读取 Goal。new 为评估时用同一观察函数采集的历轮新增操作数，count 和 reason 来自 Goal 接口。第 0 步尚未批准。
+
+- direct 逐次提议 A、B、C、D。edit 始终提议 A，首次批准，后续审批按轮次改成 B、C、D。off 仅额外关闭文件引用解析。
+- fixed 复用 edit 的输入，在异步审批处理器返回的 ToolMessage 上附带本次实际路径，仅在原逻辑已判定操作成功后，用替换路径的调用副本计算操作标识。实验字段只用于这些合成路径。未改原 AI 消息、阈值、评估器或续跑策略。
+- 399b0f1 的 Full 直接批准组在成功时立即查询仍见 active，不能据此判断清理失败。第二版脚本在第四次评估成功后最多等 5 秒确认 Goal 已清除。第三次结束的组保留 active 和 no_progress_detected。

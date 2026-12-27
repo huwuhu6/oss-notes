@@ -12,7 +12,7 @@
 | P6 | 消费等待与图进度不同步 | 待推进 | `P6-bd1d4b387e40` | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
 | P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
 | P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
-| P9 | 编辑参数后批准再崩溃 | 研究中 | `P9-6f37f9ed1b1a` | 399b0f1 实写 B，默认回执摘要匹配 A，关闭引用解析后匹配 B | 验证完整 Goal 对两次不同实际写入的计数，比较有效参数传递方案 | [路径与回执](../explorations/approval-recovery/README.md#p9-改路径后的回执归属) |
+| P9 | 编辑参数后批准再崩溃 | 研究中 | `P9-6f37f9ed1b1a` | e7340a2 编辑后实写三个不同文件却因无进展停跑，按实际路径计数的实验组写完四个 | 对照不同提议落到同一操作，设计不回显正文的操作标识 | [四文件对照](../explorations/approval-recovery/README.md#p9-编辑路径让-goal-提前停跑) |
 | P10 | 审批提前可见 | 研究中 | `P10-acfec66f84c9` | a908bea 重启后网页两次批准均 409，刷新仍提示重试，全拒绝后卡片消失 | 验证服务端能否区分收尾中、可批准与只能拒绝，复用前端刷新顺序保护 | [网页证据与边界](../explorations/approval-recovery/README.md#p10-审批就绪) |
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
