@@ -1,4 +1,4 @@
-# 审批恢复｜P1–P10、T3–T4
+# 审批恢复｜P1–P10、P12、T3–T4
 
 任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）。P1 单工具另测 [50aa5d2](https://github.com/bytedance/deer-flow/commit/50aa5d2b91004af5021894b69558e3394dd8a222)，另在 53d6666 上验证 P1 双工具恢复，未复跑整个旧矩阵。
 
@@ -6,7 +6,8 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
-| P9 最新审查入口 | [完整候选补丁 v2](experiments/single-tool/review-v2-801ae95.patch) · [二轮审查](#p9-二轮审查) · [复现](experiments/single-tool/README.md#p9-二轮审查) | 801ae95，含旧写入省略修正，未改中间件顺序 |
+| P9 最新审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
+| P9 二轮审查入口 | [完整候选补丁 v2](experiments/single-tool/review-v2-801ae95.patch) · [二轮审查](#p9-二轮审查) · [复现](experiments/single-tool/README.md#p9-二轮审查) | 801ae95，含旧写入省略修正，未改中间件顺序 |
 | P9 首版审查入口 | [完整候选补丁](experiments/single-tool/review-801ae95.patch) · [设计与取舍](#p9-合并版审查) · [复现](experiments/single-tool/README.md#p9-合并版审查) | 801ae95 含 #9822，保留作对照 |
 | P9 能否只复用回执 | [结论](#p9-回执能否替代审批信息) · [对照](experiments/single-tool/README.md#p9-回执能否替代审批信息) | 5a117df，关闭回执的 Gateway 实验与描述字段反例 |
 | P9 回执与审批顺序 | [本轮结论](#p9-回执与审批顺序) · [实验及增量补丁](experiments/single-tool/README.md#p9-回执与审批顺序) | 5a117df，保留原始提议，复核单字段原型 |
@@ -471,3 +472,21 @@ PR 2 合入前应在真实 Gateway 上用正式实现复跑上述场景，加上
 开启旧写入省略后，先写 A，再读 A，第二次读取被改成读 B。系统原先仍会把读 A 当成已发生，把早先写 A 的正文从请求副本里省掉。现在有编辑标记的调用既不能作为被省略的写入，也不能作为后来读写原路径的证据。首次写入、后来读取、后来写入被改的三条回归用例均先失败再通过。代价是仅改正文时也会保留该写入。摘要、记忆与循环检测未改。
 
 [复现步骤](experiments/single-tool/README.md#p9-二轮审查) · [实验输出](experiments/single-tool/review-v2-801ae95.jsonl)
+
+## P9 通用参数变更
+
+[第三版补丁](experiments/single-tool/review-v3-801ae95.patch) 取消文件工具身份、模块加载状态和工作区路径特判。保留原始调用、工具结果和第二版的 Goal、回执、旧写入省略处理。[#9317](https://github.com/bytedance/deer-flow/pull/9317) 复核时仍开放且包含顺序调整，本版未改插入顺序。
+
+以模拟邮件为例，模型先提议发给 a@example.org，审批人改收件人，工具返回 OK。原提议留在 AIMessage。模型请求副本和 Goal 评估证据共用同一段通知。
+
+> The recorded call is your original proposal. A reviewer changed the arguments before submission. Approved changes: "recipient" = "b@example.org"
+
+通知只描述提交给后续处理的参数。是否成功由工具结果说明。比较审批卡片与批准参数，保留新增、修改、删除的顶层字段。按 JSON 编码区分 true 和 1。嵌套对象作为一个值，可能包含未改动的子字段。编辑详情以 UTF-8 的 1024 字节为实验上限，不含固定提示语和外层 JSON 转义。字段按名称排序，放不下的值整项省略，剩余字段仍可显示。预算用尽后只提示有省略。Goal 使用完整参数摘要，不依赖展示文本。
+
+[十组输出](experiments/single-tool/review-v3-801ae95.jsonl) 覆盖文件批准与编辑、Full 与 Delta、并行编辑与拒绝、模拟邮件和 480000 字节正文。两次改动合并提交时，历史为 A、C，文件和评估证据为 B、D，Goal 计两次。脚本模型可以读回 B。未验证真实模型的判断或重试行为。第三版对基线新增 411 行，较第二版多 30 行，其中生产代码多 5 行、测试多 25 行。减少的是工具相关分支。
+
+## P12 审批信息的脱敏边界
+
+独立待探索。P9 v3 在审批时沿用已有脱敏开关，开启时不保存变更详情，关闭时短值可能出现在 ToolMessage 元数据、检查点、模型和 Goal Evaluator 请求中。关闭时的写入会超出 v2 的文件路径范围。之后开启开关不会自动清除旧元数据。本轮仅测审批时的开关分支，未验证切换配置重放。
+
+后续先明确用户编辑的工具参数允许进入哪些上下文，再分别检查现有 PII 中间件、评估输入和历史重放。用合成值对比原提议、编辑值和工具输出，区分原有行为与 P9 引入的差异。未确认上游缺陷，未发 Issue。

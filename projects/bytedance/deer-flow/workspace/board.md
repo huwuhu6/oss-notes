@@ -12,9 +12,10 @@
 | P6 | 消费等待与图进度不同步 | 待推进 | `P6-bd1d4b387e40` | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
 | P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
 | P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
-| P9 | 审批编辑后的 Goal 计数和模型可见性 | 待推进 | `P9-6f37f9ed1b1a` | 801ae95 二轮候选 1335 项通过，已复现审批顺序和旧写入省略问题 | 跟进 #9317，待审查路径展示范围，未发上游 PR | [二轮审查](../explorations/approval-recovery/README.md#p9-二轮审查) |
+| P9 | 审批编辑后的 Goal 计数和模型可见性 | 待推进 | `P9-6f37f9ed1b1a` | 801ae95 通用版 1453 项通过，文件和模拟邮件 10 组 | 审查变更详情预算与可见范围，跟进 #9317，未发 PR | [通用参数变更](../explorations/approval-recovery/README.md#p9-通用参数变更) |
 | P10 | 审批提前可见 | 研究中 | `P10-acfec66f84c9` | a908bea 重启后网页两次批准均 409，刷新仍提示重试，全拒绝后卡片消失 | 验证服务端能否区分收尾中、可批准与只能拒绝，复用前端刷新顺序保护 | [网页证据与边界](../explorations/approval-recovery/README.md#p10-审批就绪) |
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
+| P12 | 审批信息的脱敏边界 | 待探索 | — | 从 P9 拆出，尚未确认上游缺陷 | 区分现有模型请求、评估输入和配置切换后的历史重放 | [待验证范围](../explorations/approval-recovery/README.md#p12-审批信息的脱敏边界) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
 | T2 | 响应 ID 续接（源自 T1） | 研究中 | `T2-e2326f53e0cf` | 288f311 主链模拟 6 例续接截断 ID，候选 88 项通过。#9312 关闭未合并 | 先核实 #9312 关闭原因及原作者后续，再决定是否补充复现。真实服务端未测 | [主链实验](../explorations/response-history/README.md#主链复测) |
 | T3 | 等待前排队消息的恢复 | 已结束 | — | 288f311 普通 Web 三组对照证伪消息丢失。批准、拒绝后均保留原文供手动重试，符合 API 约定 | 上游明确要求自动续发时重开 | [排队对照](../explorations/approval-recovery/README.md#t3-审批前排队) |

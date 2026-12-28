@@ -425,3 +425,22 @@ uv run --no-sync --project backend python "$PROBES/notice_compare.py"
 [顺序实验](order_review.py) 使用 Gateway TestClient 和脚本模型，仅在第二组调整审批位置。[可见性实验](notice_compare.py) 手工构造编辑记录，比较离线请求，不访问模型服务。[四行输出](review-v2-801ae95.jsonl) 按上述脚本顺序排列。补丁在基线导出的 15 个文件上重新应用，逐个比对一致。14 个 Python 文件通过 Ruff 和格式检查。
 
 两组测试分别通过 816 和 519 项，共 1335 项，各有一条相同的 Starlette TestClient 弃用提示。未跑全量后端和线上模型。
+
+## P9 通用参数变更
+
+在干净的 801ae95 根目录应用[完整 v3 补丁](review-v3-801ae95.patch)，不叠加旧版。PROBES 指向本目录的绝对路径。沿用上一节的 Python 环境。
+
+```bash
+git apply --check "$PROBES/review-v3-801ae95.patch"
+git apply "$PROBES/review-v3-801ae95.patch"
+export PYTHONPATH="$PWD/backend/packages/harness:$PWD/backend/packages/extension-api:$PWD/backend:$PWD/backend/tests"
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{tool_approval,goal_operation_progress,goal_operation_progress_worker,tool_result_meta,tool_output_budget_middleware,tool_receipt,tool_receipt_middleware,goal_runtime,tool_error_handling_middleware,goal_pii,goal_continuation_pii,pii_redaction_middleware}.py
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{gateway_services,hitl_approval_api}.py
+uv run --no-sync --project backend python "$PROBES/generic_readback.py" . not-executed
+uv run --no-sync --project backend python "$PROBES/compact_gateway.py" . not-executed
+uv run --no-sync --project backend python "$PROBES/generic_email.py"
+```
+
+[原始输出](review-v3-801ae95.jsonl) 按脚本顺序排列。前 3 行是 [Gateway 读回](generic_readback.py)，再 3 行是[批量审批](compact_gateway.py)。末 4 行是[模拟发件](generic_email.py)，在内存中记录调用，重读图状态并离线组装 OpenAI Chat Completions 请求，检查工具原文、修改说明和评估证据。只挂载审批中间件测试开关，不覆盖完整 PII 链路。无真实发件或线上推理。
+
+两组回归分别通过 934 和 519 项，共 1453 项。各有一条相同的 TestClient 弃用提示。14 个 Python 文件通过 Ruff 和格式检查。从基线导出 15 个文件重新应用补丁后逐个比对一致。未跑全量后端。
