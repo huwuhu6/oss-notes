@@ -390,3 +390,20 @@ python "$PROBES/ledger_compare.py"
 
 - [关闭回执](receipt_off.py) · [两版各两组结果](receipt-off-5a117df.jsonl)。脚本模型、Full、TestClient、SQLite 和真实文件写入。读取线程消息后运行 Goal 操作识别函数。首轮试过同一批两次写 D，第二条没有提供可比的成功样本，改用独立线程，逐条断言成功且正文为 OK。
 - [回执比较](ledger_compare.py) · [6 个对照](ledger-5a117df.jsonl)。人为给真实回执中间件传入批准参数，比较原始回执的工具名、参数摘要、结果摘要和字节数与原型生成的操作键。另用合成拒绝检查提前返回的覆盖范围。这里未替换上游实际中间件顺序，也未进行线上模型测试。
+
+## P9 合并版审查
+
+在干净的 [801ae95](https://github.com/bytedance/deer-flow/commit/801ae95b98fd2b16163cd41056fb7abc30aeb66a) 根目录应用[完整补丁](review-801ae95.patch)，不要叠加旧版。PROBES 为本目录的绝对路径。以下命令使用已同步的 Python 3.12 后端环境。
+
+```bash
+git apply --check "$PROBES/review-801ae95.patch"
+git apply "$PROBES/review-801ae95.patch"
+export PYTHONPATH="$PWD/backend/packages/harness:$PWD/backend/packages/extension-api:$PWD/backend:$PWD/backend/tests"
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{tool_approval,goal_operation_progress,goal_operation_progress_worker,tool_result_meta,tool_output_budget_middleware,tool_receipt,tool_receipt_middleware,goal_runtime,gateway_services,hitl_approval_api}.py
+uv run --no-sync --project backend python "$PROBES/compact_gateway.py" . not-executed
+uv run --no-sync --project backend python "$PROBES/review_readback.py" . not-executed
+```
+
+[批量审批](compact_gateway.py) 和 [按提示读回](review_readback.py) 共 [6 组](review-801ae95.jsonl)，均用真实 TestClient、SQLite 和文件工具。[读回实验](review_readback.py) 复用 view_gateway 的执行框架，移除旧版的人工编辑字段注入。脚本模型从最终请求解析批准路径，未编辑时回退到提议路径。普通批准读 A，Full 与 Delta 编辑都读 B。批量审批的 Goal 结果是用线程消息调用格式化和计数函数得到的。子代理用独立事件循环与实时审批桥测试，未启动线上子代理服务。
+
+最终 10 个测试模块 1277 项通过，1 项 Starlette TestClient 弃用提示。11 个 Python 文件通过 Ruff 检查和格式校验。补丁在从基线导出的 12 个原始文件上重新应用后逐个比对一致。未跑全量后端、线上模型和跨版本历史重放。
