@@ -2,6 +2,12 @@
 
 从[研究看板](board.md)按编号或 PR 进入对应专题。准备另开研究时先看[任务关联](board.md#任务关联)。同一专题可并行推进多个问题。
 
+## 项目定位与设计边界
+
+[官方 README](https://github.com/bytedance/deer-flow#readme) 将 DeerFlow 2.0 定位为通用、可扩展的 Super Agent Harness，覆盖研究、编程、内容创作等任务。讲解时可以用读写文件举例。设计和修复时，先区分通用机制与特定工具的约定，不能从讲解示例推导出所有工具都具备的字段或行为。
+
+涉及审批、上下文、Goal 等通用逻辑时，设想部署中只有业务工具，完全没有文件操作。通用逻辑应当仍然成立。文件路径、版本检查等专属语义留在确实依赖它们的功能里。见[审查方法](review-lessons.md#检查方法)。
+
 ## 审批恢复的共同约束
 
 - 授权、实际执行和结果持久化分开验证。曾获授权不能证明写入已发生，缺少回执也不能证明工具没有运行。判断能否重新执行时，对照[写入前后退出](../explorations/approval-recovery/README.md#p1-p2执行结果未知)和[等待与消费](../explorations/approval-recovery/README.md#p6-最小对照)。
