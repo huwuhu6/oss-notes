@@ -136,3 +136,5 @@ c52e8592fd0fb7cddecbd2b4361bb3ee0288f41f1292e964d9d1a219f896e720  projects/byted
 2c7de471c707f1d05814d8461f8847903260ca20f81fe1b082149f7c58a63fa7  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/generic_email.py
 421ebd1b7850d96d22f429db7d8a59edbba37958af75373562920c6fb7c4c57a  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review-v3-801ae95.jsonl
 234f017692948b8c2e55dc9dbb5d4be4d58436c4d84e0ace066af8bf11aa46bf  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review-v3-801ae95.patch
+16d8bee0ac7f7f5e45b0ece320d3fbfc7c916bb31335802b1fde7ff0fe821a89  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/native_nonfile.py
+5cfc3f766979908e89bdfb6637a83c9872935d1f8c4fdc34843066df9af8fee9  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/native-nonfile-v3.jsonl

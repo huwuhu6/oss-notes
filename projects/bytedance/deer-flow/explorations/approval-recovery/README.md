@@ -7,6 +7,7 @@
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
 | P9 最新审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
+| P9 是否依赖文件工具 | [内置工具对照](#p9-内置非文件工具对照) · [复现](experiments/single-tool/README.md#p9-内置非文件工具对照) | 801ae95 + v3，定时任务与后台任务列表各三组 |
 | P9 二轮审查入口 | [完整候选补丁 v2](experiments/single-tool/review-v2-801ae95.patch) · [二轮审查](#p9-二轮审查) · [复现](experiments/single-tool/README.md#p9-二轮审查) | 801ae95，含旧写入省略修正，未改中间件顺序 |
 | P9 首版审查入口 | [完整候选补丁](experiments/single-tool/review-801ae95.patch) · [设计与取舍](#p9-合并版审查) · [复现](experiments/single-tool/README.md#p9-合并版审查) | 801ae95 含 #9822，保留作对照 |
 | P9 能否只复用回执 | [结论](#p9-回执能否替代审批信息) · [对照](experiments/single-tool/README.md#p9-回执能否替代审批信息) | 5a117df，关闭回执的 Gateway 实验与描述字段反例 |
@@ -490,3 +491,16 @@ PR 2 合入前应在真实 Gateway 上用正式实现复跑上述场景，加上
 独立待探索。P9 v3 在审批时沿用已有脱敏开关，开启时不保存变更详情，关闭时短值可能出现在 ToolMessage 元数据、检查点、模型和 Goal Evaluator 请求中。关闭时的写入会超出 v2 的文件路径范围。之后开启开关不会自动清除旧元数据。本轮仅测审批时的开关分支，未验证切换配置重放。
 
 后续先明确用户编辑的工具参数允许进入哪些上下文，再分别检查现有 PII 中间件、评估输入和历史重放。用合成值对比原提议、编辑值和工具输出，区分原有行为与 P9 引入的差异。未确认上游缺陷，未发 Issue。
+
+## P9 内置非文件工具对照
+
+固定在 801ae95 + v3。每张图只注册一个 DeerFlow 内置工具，无文件工具。分别直接批准 A、把 A 改为 B、直接批准 B。每组内的工具结果保持一致，以排除输出变化对 Goal 的影响。
+
+| 内置工具 | 审批修改 | 验证结果 |
+|---|---|---|
+| [schedule_task](https://github.com/bytedance/deer-flow/blob/801ae95b98fd2b16163cd41056fb7abc30aeb66a/backend/packages/harness/deerflow/tools/scheduled_tasks.py#L34) | schedule_spec.run_at 从 09:00 改到 10:00 | 调度接口收到 10:00，通知展示修改后的 schedule_spec 对象 |
+| [list_background_tasks](https://github.com/bytedance/deer-flow/blob/801ae95b98fd2b16163cd41056fb7abc30aeb66a/backend/packages/harness/deerflow/tools/builtins/background_tasks_tool.py#L52) | active_only 从 false 改为 true | 查询接口收到布尔值 true，通知包含新筛选条件 |
+
+两种工具都保留原提议，编辑后的模型投影和评估证据均含新值，直接批准无通知。Goal 操作键均满足 A ≠ (A 改为 B) = B。[六组输出](experiments/single-tool/native-nonfile-v3.jsonl)仅验证工具与审批图，底层服务用内存替身。
+
+v3 的通用变更提示没有读取 path。两处专属行为有独立边界。基线 [Goal](https://github.com/bytedance/deer-flow/blob/801ae95b98fd2b16163cd41056fb7abc30aeb66a/backend/packages/harness/deerflow/runtime/goal_progress.py#L102) 对指定沙箱工具忽略仅用于界面说明的 description，v3 让批准参数沿用同一规则。旧写入省略只在已有文件优化中跳过编辑记录。剩余局限是按顶层字段展示，单个嵌套对象超预算时其中的短字段也会一起省略。

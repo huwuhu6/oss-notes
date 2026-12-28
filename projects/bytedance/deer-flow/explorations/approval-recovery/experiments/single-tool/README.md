@@ -444,3 +444,13 @@ uv run --no-sync --project backend python "$PROBES/generic_email.py"
 [原始输出](review-v3-801ae95.jsonl) 按脚本顺序排列。前 3 行是 [Gateway 读回](generic_readback.py)，再 3 行是[批量审批](compact_gateway.py)。末 4 行是[模拟发件](generic_email.py)，在内存中记录调用，重读图状态并离线组装 OpenAI Chat Completions 请求，检查工具原文、修改说明和评估证据。只挂载审批中间件测试开关，不覆盖完整 PII 链路。无真实发件或线上推理。
 
 两组回归分别通过 934 和 519 项，共 1453 项。各有一条相同的 TestClient 弃用提示。14 个 Python 文件通过 Ruff 和格式检查。从基线导出 15 个文件重新应用补丁后逐个比对一致。未跑全量后端。
+
+## P9 内置非文件工具对照
+
+沿用上节 v3 补丁和 PYTHONPATH，在 DeerFlow 根目录运行以下命令。
+
+```bash
+uv run --no-sync --project backend python "$PROBES/native_nonfile.py"
+```
+
+[脚本](native_nonfile.py)显式为待测工具开启审批，每个用例使用独立内存检查点和脚本模型。真实工具接收框架注入的运行上下文，调度宿主与后台任务查询服务使用内存替身。断言宿主调用次数与参数、原始提议、模型副本、评估证据和 Goal 操作键。[结果](native-nonfile-v3.jsonl)按每个工具直接批准 A、编辑为 B、直接批准 B 排列。没有访问实际任务、创建定时任务或调用线上模型。
