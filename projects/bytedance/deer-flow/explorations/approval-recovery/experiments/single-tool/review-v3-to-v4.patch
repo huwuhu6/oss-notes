@@ -1,0 +1,88 @@
+diff --git a/backend/packages/harness/deerflow/approvals/middleware.py b/backend/packages/harness/deerflow/approvals/middleware.py
+index 208ec6f..713c3e9 100644
+--- a/backend/packages/harness/deerflow/approvals/middleware.py
++++ b/backend/packages/harness/deerflow/approvals/middleware.py
+@@ -99,12 +99,26 @@ def _record_edit(result, call_id, identity):
+     else:
+         messages = result
+     for message in messages if isinstance(messages, (list, tuple)) else (messages,):
+-        if not isinstance(message, ToolMessage) or message.tool_call_id != call_id:
++        if isinstance(message, ToolMessage) and message.tool_call_id == call_id:
++            if identity and not message.name:
++                message.name = identity["name"]
++            name = message.name
++            metadata = message.additional_kwargs
++        elif isinstance(message, dict) and message.get("role", message.get("type")) == "tool" and message.get("tool_call_id") == call_id:
++            # Command writes can still be raw dictionaries until the messages reducer runs.
++            message.pop(APPROVED_ARGS_KEY, None)
++            if not identity and APPROVED_ARGS_KEY not in (message.get("additional_kwargs") or {}):
++                continue
++            if identity and not message.get("name"):
++                message["name"] = identity["name"]
++            name = message.get("name")
++            metadata = message["additional_kwargs"] = dict(message.get("additional_kwargs") or {})
++        else:
+             continue
+-        if identity:
+-            message.additional_kwargs[APPROVED_ARGS_KEY] = identity
++        if identity and name == identity["name"]:
++            metadata[APPROVED_ARGS_KEY] = identity
+         else:
+-            message.additional_kwargs.pop(APPROVED_ARGS_KEY, None)
++            metadata.pop(APPROVED_ARGS_KEY, None)
+     return result
+ 
+ 
+diff --git a/backend/tests/test_tool_approval.py b/backend/tests/test_tool_approval.py
+index 63b0446..c720291 100644
+--- a/backend/tests/test_tool_approval.py
++++ b/backend/tests/test_tool_approval.py
+@@ -1092,3 +1092,48 @@ def test_unmodified_approval_preserves_tool_result(action):
+     assert calls == ["original"]
+     assert result.content == "written"
+     assert APPROVED_ARGS_KEY not in result.additional_kwargs
++
++
++@pytest.mark.parametrize("kind", ["role", "type"])
++@pytest.mark.parametrize("named", [False, True])
++def test_approved_command_dict_keeps_the_edit_and_sibling_state(kind, named):
++    from langchain_core.messages import convert_to_messages
++
++    from deerflow.agents.middlewares.tool_result_meta import tool_result_for_model
++    from deerflow.approvals.middleware import _record_edit
++    from deerflow.runtime.goal import format_visible_conversation
++    from deerflow.runtime.goal_progress import approved_args_identity, observe_goal_operations
++
++    call = {"id": "a", "name": "reserve", "args": {"slot": "A"}}
++    approved = {"slot": "B"}
++    identity = approved_args_identity(call, approved)
++    identity["changes"] = '"slot" = "B"'
++    other = {"role": "tool", "tool_call_id": "b", "content": "other"}
++    raw = {kind: "tool", "tool_call_id": "a", "content": "OK", "additional_kwargs": {"ui_hidden": True}}
++    if named:
++        raw["name"] = "reserve"
++    result = _record_edit(Command(update={"messages": [other, raw], "history": ["saved"]}), "a", identity)
++    assert result.update["history"] == ["saved"]
++    assert result.update["messages"][0] == {"role": "tool", "tool_call_id": "b", "content": "other"}
++    message = convert_to_messages(result.update["messages"])[1]
++    assert message.content == "OK" and message.additional_kwargs["ui_hidden"]
++    history = [AIMessage(content="", tool_calls=[call]), message]
++    assert identity["changes"] in json.loads(tool_result_for_model(message).content)["reviewer_edit"]
++    assert "Reviewer edit:" in format_visible_conversation(history)
++    direct = [AIMessage(content="", tool_calls=[{**call, "args": approved}]), ToolMessage(content="OK", tool_call_id="a", name="reserve")]
++    assert observe_goal_operations({}, history)["seen_keys"] == observe_goal_operations({}, direct)["seen_keys"] != []
++
++
++def test_edit_notice_survives_guard_without_tool_name():
++    from deerflow.agents.middlewares.tool_result_meta import tool_result_for_model
++    from deerflow.approvals.middleware import _record_edit
++    from deerflow.runtime.goal_progress import approved_args_identity
++
++    call = {"id": "a", "name": "reserve", "args": {"slot": "A"}}
++    identity = approved_args_identity(call, {"slot": "B"})
++    blocked = ToolMessage(content="Denied", status="error", tool_call_id="a")
++    projected = tool_result_for_model(_record_edit(blocked, "a", identity))
++    assert "reviewer_edit" in json.loads(projected.content)
++    assert blocked.content == "Denied" and projected.status == "error"
++    conflict = ToolMessage(content="Denied", status="error", tool_call_id="a", name="other")
++    assert tool_result_for_model(_record_edit(conflict, "a", identity)) is conflict

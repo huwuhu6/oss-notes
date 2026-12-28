@@ -1,4 +1,4 @@
-# 审批恢复｜P1–P10、P12、T3–T4
+# 审批恢复｜P1–P10、P12–P13、T3–T4
 
 任务状态：[Board](../../workspace/board.md)。历史基线 64c63b1（30 组）、6472fc7（12 组复测）。P1 单工具另测 [50aa5d2](https://github.com/bytedance/deer-flow/commit/50aa5d2b91004af5021894b69558e3394dd8a222)，另在 53d6666 上验证 P1 双工具恢复，未复跑整个旧矩阵。
 
@@ -6,8 +6,9 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 最新审查入口 | [完整补丁 v4](experiments/single-tool/review-v4-dda5a2c.patch) · [仅看自审修复](experiments/single-tool/review-v3-to-v4.patch) · [结论](#p9-自审修复) · [复现](experiments/single-tool/README.md#p9-自审修复) | dda5a2c，不依赖 #9317 |
 | P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
-| P9 最新审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
+| P9 三轮审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
 | P9 是否依赖文件工具 | [内置工具对照](#p9-内置非文件工具对照) · [复现](experiments/single-tool/README.md#p9-内置非文件工具对照) | 801ae95 + v3，定时任务与后台任务列表各三组 |
 | P9 二轮审查入口 | [完整候选补丁 v2](experiments/single-tool/review-v2-801ae95.patch) · [二轮审查](#p9-二轮审查) · [复现](experiments/single-tool/README.md#p9-二轮审查) | 801ae95，含旧写入省略修正，未改中间件顺序 |
 | P9 首版审查入口 | [完整候选补丁](experiments/single-tool/review-801ae95.patch) · [设计与取舍](#p9-合并版审查) · [复现](experiments/single-tool/README.md#p9-合并版审查) | 801ae95 含 #9822，保留作对照 |
@@ -505,3 +506,21 @@ PR 2 合入前应在真实 Gateway 上用正式实现复跑上述场景，加上
 两种工具都保留原提议，编辑后的模型投影和评估证据均含新值，直接批准无通知。Goal 操作键均满足 A ≠ (A 改为 B) = B。[六组输出](experiments/single-tool/native-nonfile-v3.jsonl)仅验证工具与审批图，底层服务用内存替身。
 
 v3 的通用变更提示没有读取 path。两处专属行为有独立边界。基线 [Goal](https://github.com/bytedance/deer-flow/blob/801ae95b98fd2b16163cd41056fb7abc30aeb66a/backend/packages/harness/deerflow/runtime/goal_progress.py#L102) 对指定沙箱工具忽略仅用于界面说明的 description，v3 让批准参数沿用同一规则。旧写入省略只在已有文件优化中跳过编辑记录。剩余局限是按顶层字段展示，单个嵌套对象超预算时其中的短字段也会一起省略。
+
+## P9 自审修复
+
+[第四版](experiments/single-tool/review-v4-dda5a2c.patch)在上游 [dda5a2c](https://github.com/bytedance/deer-flow/commit/dda5a2c9a4d8e3df9f846a38ac18eb3563697e02) 验证。与 v3 相比，[自审增量](experiments/single-tool/review-v3-to-v4.patch)仅修改审批中间件与对应测试。五个新增用例在 v3 失败，修复后通过。
+
+- **字典结果**。审批写回按工具角色和调用 ID 识别 Command 中的原始字典，保留其他消息、状态与已有元数据。兼容 role 和 type。重新运行预约图后，工具执行 B，主模型与评估端都能看到 B，Goal 与直接调用 B 一致。
+- **无名错误**。只有调用 ID 匹配且确有编辑时才补齐缺失名称。已有冲突名称不覆盖。拦截器拒绝时实际工具调用次数为零，两端可见审批改动，原拒绝文本保留，Goal 不计成功。
+- **中断与回滚**。新基线包含 [#9847](https://github.com/bytedance/deer-flow/pull/9847)。在对象或字典、Full 或 Delta、完整或部分批次、普通追问或追问回滚的 16 种组合中，已完成调用的标记和变更详情都保留，原调用次数断言通过。
+
+### 与 #9317 的关系
+
+[#9317](https://github.com/bytedance/deer-flow/pull/9317) 复核时未合并。P9 保持当前上游插入顺序，兼容提议摘要、批准摘要和无回执三种输入。Gateway 对照只模拟把审批移到回执内层，没有套用该 PR 的全部改动。两组中 A 改 B、C 被拒绝，文件只有 B，Goal 都计一次。现有顺序下拒绝项缺回执的问题仍归顺序议题。P9 可独立评审，若上游顺序变化再复测。
+
+待做的是外部审查、确认本次承诺限于保留工具消息的上下文，以及真实模型是否误重试的验证。P12 负责脱敏边界。循环检测与评估签名差异仍未证实引起实际错误，不单独宣称已修复。
+
+## P13 审批变更在摘要中的保留
+
+从 P9 拆出，尚未改摘要模块。Full 和 Delta 都复现：相同提议 A 分别改成 B、C，工具都返回 OK，原消息被移出保留窗口后，两份摘要源文本相同。下一步应核查摘要输入、来源变更检测和压缩后历史，验证不同批准值是否仍可区分。按 P12 的可见范围处理，不能把未展示的值重新带入摘要。见[审查报告](experiments/single-tool/review-v3.md)与[复测数据](experiments/single-tool/review-v4-dda5a2c.jsonl)。

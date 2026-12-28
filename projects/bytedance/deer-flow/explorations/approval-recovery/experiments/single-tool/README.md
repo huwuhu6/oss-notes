@@ -468,3 +468,23 @@ uv run --no-sync --project backend python -m pytest -q backend/tests/test_{tool_
 - [审批图脚本](review_matrix.py)的[输出](review-matrix-v3.jsonl)有 22 个调用对照、1 个循环与评估比较、2 个摘要对照。mode 表示权限模式，checkpoint 表示存储模式。outer 和 inner 描述回执相对审批的位置。model、evaluator 判断有没有带指定新值的编辑通知。goal 用相同结果的直接调用反查操作身份。异常用例故意抛出 Unavailable，标准错误会有日志。进程成功表示完成观测，具体错误见报告。
 - [中断脚本](review_recovery.py)只在内存中扩展该基线的 #9740 测试，在 ToolNode 模拟确定批准的参数并调用 v3 写入函数，不经过交互审批。[输出](review-recovery-v3.jsonl)的 raw 表示字典形式，partial 表示部分完成。before、followup、after 依次为中断后首次读取、普通追问输入和追问后状态，数组两项表示标记存在与投影包含变更详情。保留原测试的调用次数与关联状态断言。
 - 本轮既有回归 374 项通过，1 条 TestClient 弃用提示。这个数字与之前的测试有重叠，不相加。
+
+## P9 自审修复
+
+在干净的 [dda5a2c](https://github.com/bytedance/deer-flow/commit/dda5a2c9a4d8e3df9f846a38ac18eb3563697e02) 根目录应用[完整 v4](review-v4-dda5a2c.patch)，后端按该版本锁文件同步。另有[相对 v3 的两文件增量](review-v3-to-v4.patch)，供在旧基线 v3 上复核，两份补丁不要叠加。PROBES 是本目录绝对路径。
+
+```bash
+git apply --check "$PROBES/review-v4-dda5a2c.patch"
+git apply "$PROBES/review-v4-dda5a2c.patch"
+export PYTHONPATH="$PWD/backend/packages/harness:$PWD/backend/packages/extension-api:$PWD/backend:$PWD/backend/tests"
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{tool_approval,goal_operation_progress,goal_operation_progress_worker,tool_result_meta,tool_output_budget_middleware,tool_receipt,tool_receipt_middleware,goal_runtime,tool_error_handling_middleware,goal_pii,goal_continuation_pii,pii_redaction_middleware,run_worker_delta_resume}.py
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{gateway_services,hitl_approval_api}.py
+for probe in review_matrix recovery_v4 native_nonfile generic_email generic_readback compact_gateway order_review
+do
+    uv run --no-sync --project backend python "$PROBES/$probe.py" . not-executed || exit 1
+done
+```
+
+[59 行输出](review-v4-dda5a2c.jsonl)按脚本顺序拼接，包含观测和已知限制，不能全部计作通过的测试。前 25 行沿用上节的审批图及摘要格式。接下来 16 行使用[新中断夹具](recovery_v4.py)，增加 rollback 维度，三次采样均断言标记和通知存在。其余为 6 组内置工具、4 组模拟邮件、3 组文件读回、3 组批量审批和 2 组回执顺序对照。脚本模型不访问线上推理服务。中断夹具使用内存存储，输出有未知 tools 节点的 pending sends 日志，状态与调用次数断言通过。
+
+Python 3.12.16 按 dda5a2c 的 uv.lock 同步后，两组回归分别通过 1010 和 519 项，各有一条 TestClient 弃用提示。14 个 Python 文件通过 Ruff 和格式检查。完整补丁重新应用后 15 个文件与候选逐一相同。两文件增量叠加旧基线 v3 后，修改的两个文件与 v4 一致。

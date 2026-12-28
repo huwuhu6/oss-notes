@@ -142,3 +142,7 @@ c52e8592fd0fb7cddecbd2b4361bb3ee0288f41f1292e964d9d1a219f896e720  projects/byted
 3d685ef46eec68dbb9a74d85ff246ab2cc0967573aa8080d3afe9cecc6067c11  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review_recovery.py
 28811f8e19f7bd21eab123c29bd32441544f8ad5913886d58878723afe465946  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review-matrix-v3.jsonl
 e7fa1091ebac170472a7adeeae54a2a1da6d02695568680109a1e1086da0cf69  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review-recovery-v3.jsonl
+ee10a33f4658747d23c0572bd09a0ef41afce87ff45b7adb94577f7dc0ce1911  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/recovery_v4.py
+290fdf535212b8a190b03789f1ca538b1f117d78841606d1d4d4f41d8f2220df  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review-v3-to-v4.patch
+31ca74d41570787cfceba2cd4d41494a4461ed6dc315516754679aaca6e3d6d8  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review-v4-dda5a2c.jsonl
+806567d39043b1875bc77aa86886b29d743d9dc3b73cb6bb37ccadc518f8c3a1  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/review-v4-dda5a2c.patch
