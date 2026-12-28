@@ -1,0 +1,8 @@
+{"mode": "full", "partial": false, "raw": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": false, "raw": true, "before": [false, false], "followup": [false, false], "after": [false, false]}
+{"mode": "full", "partial": true, "raw": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": true, "raw": true, "before": [false, false], "followup": [false, false], "after": [false, false]}
+{"mode": "delta", "partial": false, "raw": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": false, "raw": true, "before": [false, false], "followup": [false, false], "after": [false, false]}
+{"mode": "delta", "partial": true, "raw": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": true, "raw": true, "before": [false, false], "followup": [false, false], "after": [false, false]}

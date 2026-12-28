@@ -454,3 +454,17 @@ uv run --no-sync --project backend python "$PROBES/native_nonfile.py"
 ```
 
 [脚本](native_nonfile.py)显式为待测工具开启审批，每个用例使用独立内存检查点和脚本模型。真实工具接收框架注入的运行上下文，调度宿主与后台任务查询服务使用内存替身。断言宿主调用次数与参数、原始提议、模型副本、评估证据和 Goal 操作键。[结果](native-nonfile-v3.jsonl)按每个工具直接批准 A、编辑为 B、直接批准 B 排列。没有访问实际任务、创建定时任务或调用线上模型。
+
+## P9 v3 独立自审
+
+[审查报告](review-v3.md)基于上一节的 801ae95 + v3，无需叠加其他补丁。沿用本页的 PROBES 和 PYTHONPATH，在 DeerFlow 根目录运行。
+
+```bash
+uv run --no-sync --project backend python "$PROBES/review_matrix.py"
+uv run --no-sync --project backend python "$PROBES/review_recovery.py"
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{tool_approval,run_worker_delta_resume,goal_operation_progress_worker,goal_operation_progress,tool_result_meta}.py
+```
+
+- [审批图脚本](review_matrix.py)的[输出](review-matrix-v3.jsonl)有 22 个调用对照、1 个循环与评估比较、2 个摘要对照。mode 表示权限模式，checkpoint 表示存储模式。outer 和 inner 描述回执相对审批的位置。model、evaluator 判断有没有带指定新值的编辑通知。goal 用相同结果的直接调用反查操作身份。异常用例故意抛出 Unavailable，标准错误会有日志。进程成功表示完成观测，具体错误见报告。
+- [中断脚本](review_recovery.py)只在内存中扩展该基线的 #9740 测试，在 ToolNode 模拟确定批准的参数并调用 v3 写入函数，不经过交互审批。[输出](review-recovery-v3.jsonl)的 raw 表示字典形式，partial 表示部分完成。before、followup、after 依次为中断后首次读取、普通追问输入和追问后状态，数组两项表示标记存在与投影包含变更详情。保留原测试的调用次数与关联状态断言。
+- 本轮既有回归 374 项通过，1 条 TestClient 弃用提示。这个数字与之前的测试有重叠，不相加。

@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
 | P9 最新审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
 | P9 是否依赖文件工具 | [内置工具对照](#p9-内置非文件工具对照) · [复现](experiments/single-tool/README.md#p9-内置非文件工具对照) | 801ae95 + v3，定时任务与后台任务列表各三组 |
 | P9 二轮审查入口 | [完整候选补丁 v2](experiments/single-tool/review-v2-801ae95.patch) · [二轮审查](#p9-二轮审查) · [复现](experiments/single-tool/README.md#p9-二轮审查) | 801ae95，含旧写入省略修正，未改中间件顺序 |
