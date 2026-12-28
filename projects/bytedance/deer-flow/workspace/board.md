@@ -6,7 +6,7 @@
 
 | 编号 | 问题 | 状态 | 负责会话 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|---|
-| P1 | 已写文件却报告未执行 | 待推进 | `P1-c575fbae88d5` | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，75d84ee 六项 CI 通过，委派摘要审查线程尚未关闭 | 等待复审，合并后复盘 | [修复与验证](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
+| P1 | 已写文件却报告未执行 | 待推进 | `P1-b6d2cb31eaae` | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，75d84ee 六项 CI 通过，委派摘要审查线程尚未关闭 | 等待复审，合并后复盘 | [修复与验证](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
 | P2 | Reject 覆盖 Approve | 研究中 | 原会话保留 | 288f311 与 75d84ee 均按处理拒绝的 Run 展示结果。P1 留下授权标记，原授权类型仍无法区分 | 建议暂缓实现，先确认逐次审计需求或可见影响 | [上游依据](../explorations/approval-recovery/README.md#p2-上游设计依据) |
 | P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | — | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
 | P6 | 消费等待与图进度不同步 | 待推进 | `P6-bd1d4b387e40` | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
