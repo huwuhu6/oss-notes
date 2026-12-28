@@ -1,0 +1,4 @@
+{"case": "full-noresolve-reject", "status": "success", "stored": [["A", "C"]], "files": ["B"], "batches": 1, "model": ["A", "C"], "receipts": ["approved", "absent"], "notices": ["The recorded call is your original proposal. A reviewer changed the arguments before submission. The approved path is \"/mnt/user-data/workspace/B.txt\".", ""], "goal_paths": ["B"], "seen": 1, "raw_unchanged": true}
+{"case": "full-anchor-reject", "status": "success", "stored": [["A", "C"]], "files": ["B"], "batches": 1, "model": ["A", "C"], "receipts": ["proposal", "proposal"], "notices": ["The recorded call is your original proposal. A reviewer changed the arguments before submission. The approved path is \"/mnt/user-data/workspace/B.txt\".", ""], "goal_paths": ["B"], "seen": 1, "raw_unchanged": true}
+{"show_path": false, "same_request": true}
+{"show_path": true, "same_request": false}

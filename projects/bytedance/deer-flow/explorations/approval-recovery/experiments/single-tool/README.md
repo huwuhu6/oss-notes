@@ -407,3 +407,21 @@ uv run --no-sync --project backend python "$PROBES/review_readback.py" . not-exe
 [批量审批](compact_gateway.py) 和 [按提示读回](review_readback.py) 共 [6 组](review-801ae95.jsonl)，均用真实 TestClient、SQLite 和文件工具。[读回实验](review_readback.py) 复用 view_gateway 的执行框架，移除旧版的人工编辑字段注入。脚本模型从最终请求解析批准路径，未编辑时回退到提议路径。普通批准读 A，Full 与 Delta 编辑都读 B。批量审批的 Goal 结果是用线程消息调用格式化和计数函数得到的。子代理用独立事件循环与实时审批桥测试，未启动线上子代理服务。
 
 最终 10 个测试模块 1277 项通过，1 项 Starlette TestClient 弃用提示。11 个 Python 文件通过 Ruff 检查和格式校验。补丁在从基线导出的 12 个原始文件上重新应用后逐个比对一致。未跑全量后端、线上模型和跨版本历史重放。
+
+## P9 二轮审查
+
+使用上一节的干净基线和环境，PROBES 为本目录绝对路径。以下是[完整补丁 v2](review-v2-801ae95.patch)，无需先应用首版。
+
+```bash
+git apply --check "$PROBES/review-v2-801ae95.patch"
+git apply "$PROBES/review-v2-801ae95.patch"
+export PYTHONPATH="$PWD/backend/packages/harness:$PWD/backend/packages/extension-api:$PWD/backend:$PWD/backend/tests"
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{tool_approval,goal_operation_progress,goal_operation_progress_worker,tool_result_meta,tool_output_budget_middleware,tool_receipt,tool_receipt_middleware,goal_runtime,tool_error_handling_middleware}.py
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{gateway_services,hitl_approval_api}.py
+uv run --no-sync --project backend python "$PROBES/order_review.py" . not-executed
+uv run --no-sync --project backend python "$PROBES/notice_compare.py"
+```
+
+[顺序实验](order_review.py) 使用 Gateway TestClient 和脚本模型，仅在第二组调整审批位置。[可见性实验](notice_compare.py) 手工构造编辑记录，比较离线请求，不访问模型服务。[四行输出](review-v2-801ae95.jsonl) 按上述脚本顺序排列。补丁在基线导出的 15 个文件上重新应用，逐个比对一致。14 个 Python 文件通过 Ruff 和格式检查。
+
+两组测试分别通过 816 和 519 项，共 1335 项，各有一条相同的 Starlette TestClient 弃用提示。未跑全量后端和线上模型。
