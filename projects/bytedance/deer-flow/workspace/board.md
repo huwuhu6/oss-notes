@@ -1,12 +1,12 @@
 # DeerFlow 研究看板
 
-2026-12-27 · PR #9822 已同步 288f311，原多工具矩阵仍限 64c63b1 和 6472fc7。#9740 的 Review 优先级 P1、P2 均归 P11。
+2026-12-28 · P1 已合并，原多工具矩阵仍限 64c63b1 和 6472fc7。#9740 的 Review 优先级 P1、P2 均归 P11。
 
 [认领规则](../../../../research-workflow.md#任务认领) · 负责会话为 — 表示无人负责。仅推荐不认领，暂停不释放。
 
 | 编号 | 问题 | 状态 | 负责会话 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|---|
-| P1 | 已写文件却报告未执行 | 待推进 | `P1-b6d2cb31eaae` | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 和 [PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 均 Open，75d84ee 六项 CI 通过，委派摘要审查线程尚未关闭 | 等待复审，合并后复盘 | [修复与验证](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
+| P1 | 已写文件却报告未执行 | 已结束 | — | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 已关闭，[PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 已合并。恢复拒绝时保留执行结果未知的提示，覆盖委派摘要 | — | [修复与验证](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
 | P2 | Reject 覆盖 Approve | 研究中 | 原会话保留 | 288f311 与 75d84ee 均按处理拒绝的 Run 展示结果。P1 留下授权标记，原授权类型仍无法区分 | 建议暂缓实现，先确认逐次审计需求或可见影响 | [上游依据](../explorations/approval-recovery/README.md#p2-上游设计依据) |
 | P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | — | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
 | P6 | 消费等待与图进度不同步 | 待推进 | `P6-bd1d4b387e40` | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 仍开放，针对协调 Worker | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
@@ -22,12 +22,12 @@
 
 ## 任务关联
 
-- **P9 与 P1、P2 相关**。恢复拒绝的文案由 P1 跟进，审批历史见 P2。P9 的正常成功对照可独立推进。
+- **P9 与 P1、P2 相关**。恢复拒绝的文案见已合并的 P1，审批历史见 P2。P9 的正常成功对照可独立推进。
 
-- **P2 对 P1 是软依赖。** 审批历史的需求调查和对照实验可独立进行。实现前核对 P1 最新的标记含义及写入路径。若 P1 再改动，复查受影响的用例。
+- **P2 对 P1 是软依赖。** 审批历史的需求调查和对照实验可独立进行。实现前以 c43665e 为起点核对历史授权标记和写入路径。
 - **P10 可独立处理就绪与提示**。P3–P5 共用重启证据，T4 相关的换批反例已由上游测试覆盖。恢复批准与 P6 有软依赖，若改等待记录需先对齐消费边界。P1、P2 不阻塞交互验证。
 - **P6 与 P3–P5、P10** 共用[审批矩阵](../explorations/approval-recovery/README.md#实验索引)。从双 409 查起，先用 live 区分暂时竞争，再比较 early 与 consume。P6 的最小对照是 pause / admit / consume。
-- **P6 可与 P1、P2 并行验证**。恢复方案需考虑执行结果和授权证据。任何允许重新批准的方案都要过 before / after 对照。只凭等待消失就重试，可能重复已生效的写入。P7 已为 P1 提供部分执行崩溃对照。
+- **P6 可与 P2 并行验证**。恢复方案需考虑执行结果和授权证据。任何允许重新批准的方案都要过 before / after 对照。只凭等待消失就重试，可能重复已生效的写入。P7 已为 P1 提供部分执行崩溃对照。
 - **P11 从审批矩阵独立拆出**。natural / writes 暴露追问丢结果，single 关闭审批仍复现。[修复](../explorations/pending-tool-results/README.md#最终补丁与验证)只处理普通追问。遇到审批阻塞回 P6，遇到文件已写却称未执行回 P1。
 - **T1 派生 T2**。T1 查当前截断批次是否执行，T2 查下一请求是否继续引用旧响应。两者与进程崩溃的注入点不同。T3 关注排队消息归属，T4 关注并发消费，均不能从 P6 的串行请求推断。
 

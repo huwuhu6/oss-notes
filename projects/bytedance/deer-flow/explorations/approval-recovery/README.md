@@ -19,7 +19,7 @@
 | P9 编辑后的写入与模型看到的参数是否相同 | [脚本与结果](experiments/single-tool/README.md#p9-编辑参数与模型输入) · [结论](#p9-编辑参数与执行证据) | ecea155，Gateway + SQLite，6 组轨迹和 2 组正常对照 |
 | T3 审批恢复会自动接手排队消息吗 | [排队消息对照](experiments/single-tool/README.md#t3-排队消息对照) · [结论](#t3-审批前排队) | 288f311，普通 Web Gateway + SQLite，3 组 |
 | P2 审批行和用户消息是否归到同一 Run | [接口对照](experiments/single-tool/README.md#p2-拒绝结果归属) · [设计依据](#p2-上游设计依据) | 288f311 与 75d84ee，4 组 Gateway + SQLite |
-| P2、P8 带 P1 标记时还能区分哪种授权 | [同参对照](experiments/single-tool/README.md#p2-授权类型与-run-归属) · [取舍](#p2-保留什么) | PR 75d84ee，Gateway + SQLite + 授权列表，未合并 |
+| P2、P8 带 P1 标记时还能区分哪种授权 | [同参对照](experiments/single-tool/README.md#p2-授权类型与-run-归属) · [取舍](#p2-保留什么) | PR 75d84ee，Gateway + SQLite + 授权列表，合并前测得 |
 | P2、P8、P9 原答复能否找回，编辑、撤销、重试有什么差别 | [恢复与接口](experiments/single-tool/README.md#p2-恢复输入与历史) · [结论](#p2-恢复证据与边界) | 48d4b7e，12 组 Gateway + SQLite，另做 LangGraph 重放对照 |
 | P2 批准在哪一步消失，主动刷盘能保留什么 | [原版与刷盘对照](experiments/single-tool/README.md#p2-原版审批与事件对照) · [结论](#p2-审批行与事件) | 53d6666，Gateway + SQLite + Journal 缓冲 |
 | P6 为什么批准失败，R1 何时消失 | [三组最小对照](#p6-最小对照) · [复测轨迹](experiments/crash-matrix/recheck-6472fc7.jsonl)，按模式查 pause / admit / consume | 6472fc7，Gateway + SQLite，12 组中取 6 组 |
@@ -38,6 +38,10 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 [早期对照与调用记录](experiments/approval-controls/README.md)分开保存了正常单项/混合审批、等待中取消和直接图调用。直接图的 C 标记有两条，无法从计数还原恢复命令。以下 Gateway 结论只适用于对应注入点与请求序列。
 
 ## P1-P2：执行结果未知
+
+**P1 已合并**　2026-12-28，WillemJiang 复审通过，[#9822](https://github.com/bytedance/deer-flow/pull/9822) 合入 [c43665e](https://github.com/bytedance/deer-flow/commit/c43665ebae0244ed377aa4d2e4f5493d72356f20)。首次拒绝只说明这一次没有执行。重放时若同一请求曾获授权，拒绝后应先检查外部效果，不能据此断定上次有没有执行。历史标记不授予重试权限，也无法还原 P2 关注的授权类型。
+
+**验证范围**　送审版 75d84ee 的六项 CI 通过。逐文件比对合并提交，8 个文件的增删行与送审版一致。下列本地实验沿用各自的提交，未在合并提交重跑。
 
 **P1 正式提交**　[PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 的 [bb1187a 验证](experiments/single-tool/README.md#pr-9822-验证)取代送审草稿。先说明本次拒绝或审批处理失败，再说明执行结果，用户反馈仍在工具消息中。撤销授权时不能推断服务宕机。仅保留逐请求历史标记，完整审计交给 P2。
 
