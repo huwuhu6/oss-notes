@@ -1,5 +1,6 @@
 # 仓库入口
 
+- **DeerFlow 开工前**，先读[项目定位与设计边界](projects/bytedance/deer-flow/workspace/HANDOFF.md#项目定位与设计边界)。DeerFlow 是通用智能体运行框架，编程只是应用场景之一。选题、接手已有任务或设计修复时，先区分框架的公共约定与具体工具的行为。
 - **手动写作**：仅当用户明确要求撰写或修订对应内容时才改 `knowledge/` 和 `case-studies/`，包括其中的 README、链接和目录结构。先读 [写作工作流](workflow.md)，遵循 [写作偏好](writing.md)，按需读 [写作示例](writing-examples.md)。
 - **自动维护**：研究中遵循[研究维护工作流](research-workflow.md)，[按进展更新](research-workflow.md#按进展维护)相关实验、专题、看板、交接、上述两个目录外的 README 和 glossary。按阶段集中同步，不等用户提醒。普通问答无需写库。
 - **PR 审查**：提交前先独立自审，再按需查项目经验。确认合并后提炼可复用的检查方法。见[审查与复盘](research-workflow.md#审查与复盘)。
