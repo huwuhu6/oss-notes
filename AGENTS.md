@@ -1,7 +1,7 @@
 # 仓库入口
 
 - **DeerFlow 开工前**，先读[项目定位与设计边界](projects/bytedance/deer-flow/workspace/HANDOFF.md#项目定位与设计边界)。项目共同约束以该页为准。
-- **手动写作**：仅当用户明确要求撰写或修订对应内容时才改 `knowledge/` 和 `case-studies/`，包括其中的 README、链接和目录结构。先读 [写作工作流](writing-workflow.md)，遵循 [写作偏好](writing.md)，按需读 [写作示例](writing-examples.md)。
+- **手动写作**：仅当用户明确要求撰写或修订对应内容时才改 `knowledge/` 和 `case-studies/`，包括其中的 README、链接和目录结构。先读 [写作工作流](writing/writing-workflow.md)，遵循 [写作偏好](writing/writing.md)，按需读 [写作示例](writing/writing-examples.md)。
 - **自动维护**：研究中遵循[研究维护工作流](research-workflow.md)，[按进展更新](research-workflow.md#按进展维护)相关实验、专题、看板、交接、上述两个目录外的 README 和 glossary。按阶段集中同步，不等用户提醒。普通问答无需写库。
 - **设计与审查**：定方案前先扫项目的检查方法表（[DeerFlow](projects/bytedance/deer-flow/workspace/review-lessons.md#检查方法)），用相关条目设计测试。提交前独立自审，再对照查漏。见[审查与复盘](research-workflow.md#审查与复盘)。
 - 从项目 `workspace/board.md` 按问题、PR 或本会话上下文定位任务，接手时先查同编号的[单项交接](projects/bytedance/deer-flow/workspace/handoffs/README.md)，再读对应专题小节和 `HANDOFF.md` 中适用的共同约束。方向不明时按[重新选题](research-workflow.md#重新选题)比较候选，不能用其他会话的最后一次提交推定用户意图。
