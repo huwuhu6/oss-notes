@@ -515,3 +515,27 @@ uv run --no-sync --project backend python "$PROBES/visibility_builtin.py" base
 ```
 
 [输出](visibility-builtin.jsonl)每版四行。edit 为真时由 Weekly briefing 改为 Monthly briefing（B），否则原样批准。disk 是读回的值，raw 是原始返回，最后两列表示下一轮序列化请求和评估输入是否含 B。原样批准时不应出现 B。
+
+### P14 判重对照
+
+[7691782](https://github.com/bytedance/deer-flow/commit/7691782931d70c034069436aabec411895463c84)，Linux、Python 3.12.16、backend/uv.lock。[结果](p14-7691782.jsonl)前八行按 scenario 和 case 查 Gateway，后十二行按 tool 和 outer_receipt 查审批图。[结论](../../README.md#p14-审批编辑后的-goal-进度判重)。
+
+按[环境说明](../../../../workspace/environment.md)同步。在本目录将下列脚本复制到空临时目录，REPO 指向独立上游检出。补丁只改实验断言和中间件组合。
+
+```bash
+export PROBES=$(mktemp -d)
+cp p14.py goal_path.py reverse_goal.py native_nonfile.py "$PROBES/"
+patch -o "$PROBES/nonfile.py" "$PROBES/native_nonfile.py" < p14-nonfile.patch || exit 1
+cd "$REPO/backend" || exit 1
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+for s in full delta; do
+  for c in goal_path-direct goal_path-edit reverse_goal-same reverse_goal-edit; do
+    .venv/bin/python "$PROBES/p14.py" "${c%-*}" "$s-${c#*-}" || exit 1
+  done
+done
+.venv/bin/python "$PROBES/nonfile.py"
+```
+
+[p14.py](p14.py) 复用写入与重复读取脚本，记录提议、审批回复对应的路径和沙箱函数入口，断言批准路径与实参一致。固定写入 content 为 ok、append 为 true，读操作只传路径。归档将各轮 JSON 合入同组 steps，new 为截至该轮的新增数序列。proposed 可多出尚未审批的一次。模型和评估使用替身，真实 Gateway 处理续跑与审批。
+
+[非文件对照](p14-nonfile.patch)在内存审批图切换回执层位置。每组三行依次直接 A、A 改 B、直接 B。断言服务替身收到批准值，核对回执摘要与 Goal 操作键。脚本断言当前缺陷，修复后应改成编辑组与直接 B 一致。

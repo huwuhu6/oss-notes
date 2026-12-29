@@ -1,0 +1,37 @@
+--- native_nonfile.py
++++ nonfile.py
+@@ -15 +15,2 @@
+-from deerflow.agents.middlewares.tool_result_meta import tool_result_for_model
++from deerflow.agents.middlewares.tool_receipt import TOOL_RECEIPT_KEY, make_tool_receipt
++from deerflow.agents.middlewares.tool_receipt_middleware import ToolReceiptMiddleware
+@@ -19 +19,0 @@
+-from deerflow.runtime.goal import format_visible_conversation
+@@ -35,0 +36,3 @@
++    layers = [ToolApprovalMiddleware(policy, app_config=app), ToolReceiptMiddleware()]
++    if outer_receipt:
++        layers.reverse()
+@@ -39 +42 @@
+-        middleware=[ToolApprovalMiddleware(policy, app_config=app)],
++        middleware=layers,
+@@ -81,8 +84,3 @@
+-    view = json.loads(tool_result_for_model(result).content)
+-    notice = view.get("reviewer_edit")
+-    if before != after:
+-        assert view["content"] == result.content
+-        expected = "10:00" if tool is schedule_task else "true"
+-        assert expected in notice and expected in format_visible_conversation(history)
+-    else:
+-        assert notice is None
++    receipt = result.additional_kwargs[TOOL_RECEIPT_KEY]
++    expected = before if outer_receipt else after
++    assert receipt["args_sha256"] == make_tool_receipt({"args": expected}, result)["args_sha256"]
+@@ -98 +96 @@
+-                notice=notice,
++                outer_receipt=outer_receipt, receipt_args=receipt["args_sha256"],
+@@ -123 +121 @@
+-        assert direct_a != edited_b == direct_b
++        assert direct_a == edited_b != direct_b
+@@ -126 +124,2 @@
+-asyncio.run(main())
++for outer_receipt in (False, True):
++    asyncio.run(main())

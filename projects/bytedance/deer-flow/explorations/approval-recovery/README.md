@@ -6,7 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
-| P14 判重为何会同时漏计和多计 | [接手与两组对照](#p14-审批编辑后的-goal-进度判重) | 399b0f1、e7340a2、317f7af，Gateway |
+| P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) | 7691782，8 组 Gateway、12 组非文件审批图 |
 | P9 拆分前的 v4 候选 | [完整补丁 v4](experiments/single-tool/review-v4-dda5a2c.patch) · [仅看自审修复](experiments/single-tool/review-v3-to-v4.patch) · [结论](#p9-自审修复) · [复现](experiments/single-tool/README.md#p9-自审修复) | dda5a2c，不依赖 #9317 |
 | P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
 | P9 三轮审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
@@ -570,8 +570,17 @@ P9 的 [#10013](https://github.com/bytedance/deer-flow/pull/10013) 让模型和�
 - [漏计](#p9-编辑路径让-goal-提前停跑)：每轮提议写 A，实际依次写 A、B、C。新增操作数为 1、0、0，第四轮未启动。直接提议各目标时四轮都执行。
 - [多计](#p9-重复读取被算作新进展)：依次提议读 A、B、C，审批后都读 A，结果相同却计了三次。直接重复读 A 只计一次。
 
-**接手第一步**：固定最新上游提交，核对已有 Issue 和 PR，再复跑两组 Gateway 对照。分别记录提议、批准参数、实际调用、每轮新增操作数和停止原因。比较实际操作相同的编辑组与直接提议组，检查计数和续跑是否一致。旧实验用脚本控制提议，不能据此估算线上发生频率。
+**7691782 复测。** [八组 Gateway 对照](experiments/single-tool/README.md#p14-判重对照)在 Full 和 Delta 一致。写入组实际完成 A、B、C 后因连续两轮无进展停止自动续跑，Goal 仍 active。重复读组先创建 A，再读三次 A。直接读的新增数为 1、0、0，编辑组为 1、1、1，已等候第四次读取审批。此时停止观测，未批准第四次读取。固定模型与评估器排除了回答差异，不能估计线上频率。
 
-如果仍能复现，先核对哪些字段决定操作是否相同，用非文件工具检查通用规则。不要从可能被截断或脱敏的通知文本反推完整参数。拆分前的 v4 只供比较方案，未随 #10013 提交。
+**为什么交换顺序无效。** [审批](https://github.com/bytedance/deer-flow/blob/7691782931d70c034069436aabec411895463c84/backend/packages/harness/deerflow/approvals/middleware.py#L287-L303)将改后的参数交给下游，历史提议仍是 A。[回执](https://github.com/bytedance/deer-flow/blob/7691782931d70c034069436aabec411895463c84/backend/packages/harness/deerflow/agents/middlewares/tool_receipt_middleware.py#L62-L74)记录所在层看到的参数。[Goal](https://github.com/bytedance/deer-flow/blob/7691782931d70c034069436aabec411895463c84/backend/packages/harness/deerflow/runtime/goal_progress.py#L60-L109)用调用 ID 配对，再按工具名、参数摘要、输出摘要和字节数判重。定时任务从 09 点改到 10 点、后台查询从全部改为仅活跃，服务替身均收到新参数，每种工具的输出保持相同。
+
+| 回执位置 | 编辑 A 到 B 时记录 | Goal 对普通结果的处理 |
+|---|---|---|
+| 审批外层 | A | 与原提议匹配，按 A 计 |
+| 审批内层 | B | 与原提议不匹配，回退到 A 重新计算 |
+
+两种顺序都得到「直接 A = 编辑到 B ≠ 直接 B」。若结果已变换且回执不匹配，源码会跳过计数，以上实验未覆盖该分支。
+
+**候选与验收。** [#10013](https://github.com/bytedance/deer-flow/pull/10013) 明确保留原判重，通知可省略字段。先从[旧 v4](experiments/single-tool/review-v4-dda5a2c.patch)分离与展示无关的参数摘要，在审批层关联原提议和批准参数，成功结果才计数。验证直接 A ≠ 编辑到 B = 直接 B，两组续跑与直接组一致。保持原始结果变化可计数、仅原生沙箱忽略界面 description、失败不计、旧消息兼容。额外验证回执缺失、错配与外置预览。实现前复核 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 顺序约束。此轮未应用补丁。
 
 **关联问题**：[旧写入误省略](#哪条写入会被误省略)也可能源于把原提议当作实际操作。它影响模型请求保留的写入正文，单独复核，不纳入判重修复的验收范围。
