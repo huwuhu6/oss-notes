@@ -1,0 +1,507 @@
+diff --git a/backend/app/gateway/services.py b/backend/app/gateway/services.py
+index 4212601..5b5f8aa 100644
+--- a/backend/app/gateway/services.py
++++ b/backend/app/gateway/services.py
+@@ -59,0 +60 @@ from deerflow.agents.middlewares.tool_receipt import TOOL_RECEIPT_KEY, TOOL_RECE
++from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY
+@@ -216,0 +218 @@ _SERVER_OWNED_MESSAGE_METADATA_KEYS = (
++            APPROVED_ARGS_KEY,
+diff --git a/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py b/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py
+index 804e7e4..7c06e4a 100644
+--- a/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py
++++ b/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py
+@@ -27,0 +28 @@ from deerflow.agents.middlewares.skill_usage import SKILL_USAGE_KEY, build_skill
++from deerflow.agents.middlewares.tool_call_args import without_response_chain_id
+@@ -28,0 +30 @@ from deerflow.agents.middlewares.tool_result_meta import (
++    APPROVED_ARGS_KEY,
+@@ -55,0 +58 @@ _TOOL_RESULT_CONTRACT = (
++    "Optional reviewer_edit is a runtime notice about changes to your proposal. Do not repeat the original call just because the reviewer changed it. "
+@@ -118,3 +121,9 @@ class ToolErrorHandlingMiddleware(AgentMiddleware[AgentState]):
+-    @staticmethod
+-    def _model_request(request: ModelRequest) -> ModelRequest:
+-        messages = [tool_result_for_model(message) if isinstance(message, ToolMessage) else message for message in request.messages]
++    def _model_request(self, request: ModelRequest) -> ModelRequest:
++        redact = bool(self._app_config and self._app_config.pii_redaction.enabled)
++        messages = [tool_result_for_model(message, redact=redact) if isinstance(message, ToolMessage) else message for message in request.messages]
++        # A chained response can reuse the provider's earlier, unredacted tool output.
++        # Inspect the originals because projection removes the approval metadata.
++        if redact:
++            edits = (message.additional_kwargs.get(APPROVED_ARGS_KEY) for message in request.messages if isinstance(message, ToolMessage))
++            if any(isinstance(edit, dict) and edit.get("changes") for edit in edits):
++                messages = [without_response_chain_id(message) for message in messages]
+diff --git a/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py b/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
+index 23a0e25..a668d8b 100644
+--- a/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
++++ b/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
+@@ -19,0 +20,2 @@ from deerflow.utils.bash_exit import BASH_TOOL_NAMES, bash_exit_status
++APPROVED_ARGS_KEY = "deerflow_approval_edit"
++EDIT_DETAIL_BYTES = 1024
+@@ -54,15 +56,16 @@ class _ModelToolResultText(str):
+-def tool_result_for_model(message: ToolMessage) -> ToolMessage:
+-    """Expose reported execution status separately from textual result data.
+-
+-    Provider serializers drop additional_kwargs (and often ToolMessage.status).
+-    Project only validated status/source fields, never arbitrary metadata or
+-    artifacts. Keep the original message for checkpoints, UI and receipt hashes.
+-    Legacy content-analysis stamps and native multimodal blocks pass through.
+-    """
+-    if not isinstance(message.content, str) or isinstance(message.content, _ModelToolResultText):
+-        return message
+-    meta = (message.additional_kwargs or {}).get(TOOL_META_KEY)
+-    if not isinstance(meta, dict):
+-        return message
+-    status, source = meta.get("status"), meta.get("source")
+-    if not isinstance(status, str) or status not in get_args(ToolResultStatus):
++def approval_notice(kwargs: dict, *, redact: bool = False) -> str | None:
++    edit = kwargs.get(APPROVED_ARGS_KEY)
++    if not isinstance(edit, dict) or not isinstance(edit.get("changes"), list) or not isinstance(edit.get("omitted"), bool):
++        return None
++    notice = "The recorded call is the agent's original proposal. A reviewer changed the arguments before submission."
++    if not redact and edit["changes"]:
++        details = json.dumps(edit["changes"], ensure_ascii=False, separators=(",", ":"))
++        notice += f" Approved changes: {details}"
++        if not edit["omitted"]:
++            return notice
++    return notice + " Some or all approved values are omitted."
++
++
++def tool_result_for_model(message: ToolMessage, *, redact: bool = False) -> ToolMessage:
++    """Keep raw output in state. Show an approval edit even for errors without a structured status."""
++    if isinstance(message.content, _ModelToolResultText):
+@@ -70 +73,16 @@ def tool_result_for_model(message: ToolMessage) -> ToolMessage:
+-    if not isinstance(source, str) or source not in {"tool_return", "exception", "progress_middleware"}:
++    kwargs = dict(message.additional_kwargs or {})
++    notice = approval_notice(kwargs, redact=redact)
++    kwargs.pop(APPROVED_ARGS_KEY, None)
++    if isinstance(message.content, list):
++        if not notice:
++            return message
++        block = {"type": "text", "text": notice}
++        append_tool_transform(kwargs, "structured_tool_result", by="ToolErrorHandlingMiddleware")
++        return message.model_copy(update={"content": [block, *message.content], "additional_kwargs": kwargs})
++    meta = kwargs.get(TOOL_META_KEY)
++    status = meta.get("status") if isinstance(meta, dict) else None
++    source = meta.get("source") if isinstance(meta, dict) else None
++    envelope: dict[str, object] = {"reviewer_edit": notice} if notice else {}
++    if isinstance(status, str) and status in get_args(ToolResultStatus) and isinstance(source, str) and source in {"tool_return", "exception", "progress_middleware"}:
++        envelope[TOOL_META_KEY] = {"status": status, "source": source}
++    elif not notice:
+@@ -72 +90,4 @@ def tool_result_for_model(message: ToolMessage) -> ToolMessage:
+-    envelope = {TOOL_META_KEY: {"status": status, "source": source}, "content": message.content}
++    elif message.status == "error":
++        # Chat Completions omits ToolMessage.status from the wire payload.
++        envelope["status"] = "error"
++    envelope["content"] = message.content
+@@ -79 +99,0 @@ def tool_result_for_model(message: ToolMessage) -> ToolMessage:
+-    kwargs = dict(message.additional_kwargs or {})
+diff --git a/backend/packages/harness/deerflow/approvals/middleware.py b/backend/packages/harness/deerflow/approvals/middleware.py
+index 2994f1d..cf5d5f4 100644
+--- a/backend/packages/harness/deerflow/approvals/middleware.py
++++ b/backend/packages/harness/deerflow/approvals/middleware.py
+@@ -6,0 +7 @@ import copy
++import logging
+@@ -17 +18 @@ from langgraph.func import task
+-from langgraph.types import interrupt
++from langgraph.types import Command, interrupt
+@@ -21,0 +23 @@ from deerflow.agents.middlewares.tool_call_metadata import clone_ai_message_with
++from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY, EDIT_DETAIL_BYTES
+@@ -26,0 +29 @@ from deerflow.utils.messages import get_original_user_content_text
++logger = logging.getLogger(__name__)
+@@ -67,0 +71,54 @@ def denial(request, reason: str, *, execution_uncertain: bool = False, feedback:
++def _changed_fields(before, after, path=()):
++    for key in sorted(before.keys() | after.keys()):
++        field = (*path, key)
++        if key not in after:
++            yield {"path": list(field), "removed": True}
++        elif isinstance(before.get(key), dict) and isinstance(after[key], dict):
++            yield from _changed_fields(before[key], after[key], field)
++        elif key not in before or canonical_json(before[key]) != canonical_json(after[key]):
++            yield {"path": list(field), "value": after[key]}
++
++
++def _approval_edit(before, after, *, redact):
++    """Keep complete values when possible, otherwise identify only the changed field."""
++    if canonical_json(before) == canonical_json(after):
++        return None
++    changes = []
++    edit = {"changes": changes, "omitted": redact}
++    if not redact:
++        remaining = EDIT_DETAIL_BYTES - 2  # Array brackets.
++        for item in _changed_fields(before, after):
++            for candidate in (item, {"path": item["path"], "omitted": True}):
++                size = len(canonical_json(candidate).encode("utf-8", "surrogatepass")) + bool(changes)
++                if size <= remaining:
++                    changes.append(candidate)
++                    remaining -= size
++                    break
++            else:
++                edit["omitted"] = True
++    return edit
++
++
++def _record_edit(result, call_id, edit):
++    messages = result.update.get("messages", []) if isinstance(result, Command) and isinstance(result.update, dict) else result
++    matched = False
++    for message in messages if isinstance(messages, (list, tuple)) else (messages,):
++        if isinstance(message, ToolMessage) and message.tool_call_id == call_id:
++            metadata = message.additional_kwargs
++        elif isinstance(message, dict) and message.get("role", message.get("type")) == "tool" and message.get("tool_call_id") == call_id:
++            message.pop(APPROVED_ARGS_KEY, None)
++            if not edit and APPROVED_ARGS_KEY not in (message.get("additional_kwargs") or {}):
++                continue
++            metadata = message["additional_kwargs"] = dict(message.get("additional_kwargs") or {})
++        else:
++            continue
++        matched = True
++        if edit:
++            metadata[APPROVED_ARGS_KEY] = edit
++        else:
++            metadata.pop(APPROVED_ARGS_KEY, None)
++    if edit and not matched:
++        logger.warning("No matching tool result for approval edit (%s)", type(result).__name__)
++    return result
++
++
+@@ -262 +319 @@ class ToolApprovalMiddleware(AgentMiddleware):
+-            return request
++            return request, None
+@@ -289 +346,2 @@ class ToolApprovalMiddleware(AgentMiddleware):
+-        return request.override(tool_call={**request.tool_call, "args": args})
++        edit = _approval_edit(plan["args"], args, redact=self.app_config.pii_redaction.enabled) if decision == "edit" else None
++        return request.override(tool_call={**request.tool_call, "args": args}), edit
+@@ -303 +361,4 @@ class ToolApprovalMiddleware(AgentMiddleware):
+-        return decision if isinstance(decision, ToolMessage) else await handler(decision)
++        if isinstance(decision, ToolMessage):
++            return decision
++        approved, edit = decision
++        return _record_edit(await handler(approved), plan["tool_call_id"], edit)
+@@ -317 +378,4 @@ class ToolApprovalMiddleware(AgentMiddleware):
+-        return decision if isinstance(decision, ToolMessage) else handler(decision)
++        if isinstance(decision, ToolMessage):
++            return decision
++        approved, edit = decision
++        return _record_edit(handler(approved), plan["tool_call_id"], edit)
+diff --git a/backend/packages/harness/deerflow/runtime/goal.py b/backend/packages/harness/deerflow/runtime/goal.py
+index ba16f45..19fb5ea 100644
+--- a/backend/packages/harness/deerflow/runtime/goal.py
++++ b/backend/packages/harness/deerflow/runtime/goal.py
+@@ -28,0 +29 @@ from deerflow.agents.interaction_policy import RunInteractionPolicy
++from deerflow.agents.middlewares.tool_result_meta import approval_notice
+@@ -299 +300 @@ def _format_tool_call(call: dict[str, Any]) -> str:
+-def _format_tool_result(message: Any, call_name: str | None) -> str:
++def _format_tool_result(message: Any, call_name: str | None, *, redact: bool) -> str:
+@@ -307 +308,3 @@ def _format_tool_result(message: Any, call_name: str | None) -> str:
+-    return f"Tool result ({label}): {shown}"
++    notice = approval_notice(_additional_kwargs(message), redact=redact)
++    prefix = f"Reviewer edit: {_json_inline(notice)} " if notice else ""
++    return f"{prefix}Tool result ({label}): {shown}"
+@@ -378 +381 @@ def _evidence_window(messages: list[Any]) -> list[Any]:
+-def format_visible_conversation(messages: list[Any]) -> str:
++def format_visible_conversation(messages: list[Any], *, redact: bool = False) -> str:
+@@ -419 +422 @@ def format_visible_conversation(messages: list[Any]) -> str:
+-                lines.append(_format_tool_result(message, call_name))
++                lines.append(_format_tool_result(message, call_name, redact=redact))
+@@ -487 +490,2 @@ async def evaluate_goal_completion(
+-    conversation = format_visible_conversation(redact_queued_messages(_evidence_window(messages), pii_redaction) if pii_redaction is not None and pii_redaction.enabled else messages)
++    redact = pii_redaction is not None and pii_redaction.enabled
++    conversation = format_visible_conversation(redact_queued_messages(_evidence_window(messages), pii_redaction) if redact else messages, redact=redact)
+diff --git a/backend/packages/harness/deerflow/runtime/serialization.py b/backend/packages/harness/deerflow/runtime/serialization.py
+index be49971..f22fb99 100644
+--- a/backend/packages/harness/deerflow/runtime/serialization.py
++++ b/backend/packages/harness/deerflow/runtime/serialization.py
+@@ -15,0 +16 @@ from typing import Any
++from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY
+@@ -52,0 +54,4 @@ def serialize_lc_object(obj: Any) -> Any:
++        # Approval details belong to the checkpoint and model input, not REST or SSE.
++        extra = obj.get("additional_kwargs")
++        if isinstance(extra, dict) and APPROVED_ARGS_KEY in extra and obj.get("type", obj.get("role")) in ("tool", "ToolMessageChunk"):
++            obj = {**obj, "additional_kwargs": {k: v for k, v in extra.items() if k != APPROVED_ARGS_KEY}}
+diff --git a/backend/tests/test_gateway_services.py b/backend/tests/test_gateway_services.py
+index c67a925..c9ff402 100644
+--- a/backend/tests/test_gateway_services.py
++++ b/backend/tests/test_gateway_services.py
+@@ -708,0 +709 @@ def test_normalize_input_strips_external_tool_receipt():
++                        "deerflow_approval_edit": {"id": "tc-forged"},
+diff --git a/backend/tests/test_serialization.py b/backend/tests/test_serialization.py
+index 6dc0097..6810d2a 100644
+--- a/backend/tests/test_serialization.py
++++ b/backend/tests/test_serialization.py
+@@ -590,0 +591,17 @@ def test_serialize_values_mode_strips_base64_from_hidden_messages():
++
++
++@pytest.mark.parametrize("raw", [False, True])
++def test_approval_changes_stay_in_checkpoint_only(raw):
++    from langchain_core.messages import ToolMessage
++
++    from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY
++    from deerflow.runtime.serialization import serialize, serialize_channel_values_for_api
++
++    edit = {"changes": [{"path": ["recipient"], "value": "b@example.org"}], "omitted": False}
++    msg = ToolMessage(content="OK", tool_call_id="c", additional_kwargs={APPROVED_ARGS_KEY: edit, "keep": 1})
++    item = msg.model_dump() if raw else msg
++    state = {"messages": [item]}
++    for output in (serialize_channel_values_for_api(state)["messages"][0], serialize((item, {}), mode="messages")[0], serialize({"tools": state}, mode="updates")["tools"]["messages"][0]):
++        assert output["additional_kwargs"] == {"keep": 1}
++    assert msg.additional_kwargs[APPROVED_ARGS_KEY] == edit
++    assert serialize_channel_values_for_api(state | {"custom": {APPROVED_ARGS_KEY: 1}})["custom"] == {APPROVED_ARGS_KEY: 1}
+diff --git a/backend/tests/test_tool_approval.py b/backend/tests/test_tool_approval.py
+index 56b173e..d3b2259 100644
+--- a/backend/tests/test_tool_approval.py
++++ b/backend/tests/test_tool_approval.py
+@@ -573 +573 @@ async def test_reviewer_model_permission_denial_falls_back_without_calling_model
+-def graph_fixture(*, mode="ask", reviewer=None, policy_overrides=None, inner=None, tool_name="external_write"):
++def graph_fixture(*, mode="ask", reviewer=None, policy_overrides=None, inner=None, tool_name="external_write", pii=False, saver=None):
+@@ -583,0 +584,4 @@ def graph_fixture(*, mode="ask", reviewer=None, policy_overrides=None, inner=Non
++    if pii:
++        from deerflow.config.pii_redaction_config import PiiRedactionConfig
++
++        middleware.app_config.pii_redaction = PiiRedactionConfig(enabled=True, token_secret="approval-test-fixture")
+@@ -585 +589 @@ def graph_fixture(*, mode="ask", reviewer=None, policy_overrides=None, inner=Non
+-    graph = create_agent(model, tools=[external_write], middleware=[middleware, *([inner] if inner else [])], checkpointer=InMemorySaver())
++    graph = create_agent(model, tools=[external_write], middleware=[middleware, *([inner] if inner else [])], checkpointer=saver if saver is not None else InMemorySaver())
+@@ -663,0 +668 @@ async def test_reject_replayed_approval_reports_uncertain_execution(first):
++        assert "deerflow_approval_edit" not in message.additional_kwargs
+@@ -781,2 +786,2 @@ def test_sync_graph_suspends_before_execution():
+-@pytest.mark.parametrize("cancel", [False, True])
+-async def test_child_in_an_isolated_loop_waits_for_parent_decision(cancel):
++@pytest.mark.parametrize("decision", ["approve", "edit", "cancel"])
++async def test_child_in_an_isolated_loop_waits_for_parent_decision(decision):
+@@ -790,0 +796 @@ async def test_child_in_an_isolated_loop_waits_for_parent_decision(cancel):
++    cancel = decision == "cancel"
+@@ -807,3 +813,11 @@ async def test_child_in_an_isolated_loop_waits_for_parent_decision(cancel):
+-            await store.decide(row["request_id"], {"responses": [{"request_id": action["request_id"], "tool_call_id": action["tool_call_id"], "option_id": "approve"}]}, scope=scope, fingerprint=row["fingerprint"])
+-        await running
+-    assert calls == ([] if cancel else ["original"])
++            answer = {"request_id": action["request_id"], "tool_call_id": action["tool_call_id"], "option_id": decision}
++            if decision == "edit":
++                answer["args"] = {"value": "replacement"}
++            await store.decide(row["request_id"], {"responses": [answer]}, scope=scope, fingerprint=row["fingerprint"])
++        state = await running
++    assert calls == ([] if cancel else ["replacement" if decision == "edit" else "original"])
++    if decision == "edit":
++        from deerflow.agents.middlewares.tool_result_meta import tool_result_for_model
++
++        result = next(m for m in state["messages"] if isinstance(m, ToolMessage))
++        assert "replacement" in json.loads(tool_result_for_model(result).content)["reviewer_edit"]
+@@ -1053,0 +1068,173 @@ async def test_cancelled_or_expired_child_cannot_be_approved_or_granted(store):
++
++
++@pytest.mark.parametrize("sync", [False, True])
++def test_edit_is_visible_without_rewriting_the_proposal(sync):
++    from deerflow.runtime.goal import format_visible_conversation
++
++    graph, config, calls = graph_fixture()
++
++    def invoke(*args):
++        return graph.invoke(*args) if sync else asyncio.run(graph.ainvoke(*args))
++
++    paused = invoke({"messages": [("user", "write original")]}, config)
++    state = invoke(Command(resume=response(paused, "edit", args={"value": "edited"})), config)
++    assert calls == ["edited"]
++    (proposal,) = [m for m in state["messages"] if isinstance(m, AIMessage) and m.tool_calls]
++    (result,) = [m for m in state["messages"] if isinstance(m, ToolMessage)]
++    assert proposal.tool_calls[0]["args"] == {"value": "original"}
++    assert result.content == "written"
++
++    assert "edited" in format_visible_conversation(state["messages"])
++
++
++def test_nested_edit_keeps_small_fields_and_distinguishes_removal():
++    from deerflow.approvals.middleware import _approval_edit
++
++    message = {"to": "A", "body": "x" * 2000}
++    before = {"message": message, "a.b": None}
++    after = {"message": {**message, "to": "B"}}
++    assert _approval_edit(before, after, redact=False) == {"changes": [{"path": ["a.b"], "removed": True}, {"path": ["message", "to"], "value": "B"}], "omitted": False}
++
++
++@pytest.mark.parametrize("recipient", [False, True])
++def test_large_edit_keeps_path_and_other_changes(recipient):
++    from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY, approval_notice
++    from deerflow.approvals.middleware import _approval_edit
++
++    after = {"body": "界" * 2000}
++    if recipient:
++        after["to"] = "B"
++    edit = _approval_edit({"message": {"body": "old"}}, {"message": after}, redact=False)
++    assert edit["changes"][0] == {"path": ["message", "body"], "omitted": True}
++    assert not edit["omitted"]
++    notice = approval_notice({APPROVED_ARGS_KEY: edit})
++    assert "body" in notice and "界" not in notice and ('"B"' in notice) == recipient
++    assert _approval_edit({}, {"x" * 2000: 1}, redact=False) == {"changes": [], "omitted": True}
++
++
++@pytest.mark.asyncio
++async def test_parallel_edit_marks_only_the_matching_result():
++    from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY
++
++    graph, config, calls = _parallel_approval_graph()
++    paused = await graph.ainvoke({"messages": [("user", "write a and b")]}, config)
++    resume = {}
++    for item in reversed(paused["__interrupt__"]):
++        action = item.value["actions"][0]
++        call = action["tool_call_id"]
++        answer = {"option_id": "edit", "args": {"value": "changed"}} if call == "a" else {"option_id": "approve"}
++        resume[item.id] = {"responses": [{"request_id": action["request_id"], "tool_call_id": call, **answer}]}
++    state = await graph.ainvoke(Command(resume=resume), config)
++    assert sorted(calls) == ["b", "changed"]
++    assert {m.tool_call_id: APPROVED_ARGS_KEY in m.additional_kwargs for m in state["messages"] if isinstance(m, ToolMessage)} == {"a": True, "b": False}
++
++
++def test_missing_edit_result_logs_no_values(caplog):
++    from deerflow.approvals.middleware import _record_edit
++
++    _record_edit(Command(update={"other": "private"}), "a", {"changes": ["private"]})
++    assert "No matching tool result" in caplog.text and "private" not in caplog.text
++
++
++@pytest.mark.parametrize("write_pii", [True, False])
++@pytest.mark.parametrize("read_pii", [True, False])
++def test_approval_notice_after_sqlite_reopen(tmp_path, write_pii, read_pii):
++    from langchain.agents.middleware import ModelRequest
++    from langchain_core.messages import HumanMessage
++    from langchain_openai import ChatOpenAI
++    from langgraph.checkpoint.sqlite import SqliteSaver
++
++    from deerflow.agents.middlewares.tool_error_handling_middleware import ToolErrorHandlingMiddleware
++    from deerflow.agents.middlewares.tool_result_meta import tool_result_for_model
++    from deerflow.config.pii_redaction_config import PiiRedactionConfig
++    from deerflow.runtime.goal import format_visible_conversation
++
++    db = str(tmp_path / "mail.sqlite")
++    address = "b@example.org"
++    with SqliteSaver.from_conn_string(db) as saver:
++        graph, config, calls = graph_fixture(tool_name="send_email", pii=write_pii, saver=saver)
++        paused = graph.invoke({"messages": [("user", "send")]}, config)
++        graph.invoke(Command(resume=response(paused, "edit", args={"value": address})), config)
++        assert calls == [address]
++    with SqliteSaver.from_conn_string(db) as saver:
++        graph, config, _ = graph_fixture(tool_name="send_email", pii=read_pii, saver=saver)
++        history = graph.get_state(config).values["messages"]
++    result = next(m for m in history if isinstance(m, ToolMessage))
++    assert result.content == "written"
++    assert (address in json.dumps(result.additional_kwargs)) == (not write_pii)
++    notice = json.loads(tool_result_for_model(result, redact=read_pii).content)["reviewer_edit"]
++    for text in (notice, format_visible_conversation(history, redact=read_pii)):
++        assert "original proposal" in text
++        assert (address in text) == (not write_pii and not read_pii)
++
++    # A later response may already include the edit in its provider-side context.
++    model = ChatOpenAI(model="gpt-4.1", api_key="test-key", use_responses_api=True, use_previous_response_id=True)
++    app = AppConfig(sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"}, pii_redaction=PiiRedactionConfig(enabled=read_pii, token_secret="approval-test-fixture"))
++    middleware = ToolErrorHandlingMiddleware(app_config=app)
++    assert isinstance(history[-1], AIMessage)
++    initial = ToolErrorHandlingMiddleware()._model_request(ModelRequest(model=model, messages=history[:-1]))
++    initial_payload = model._get_request_payload(initial.messages)
++    assert (address in json.dumps(initial_payload)) == (not write_pii)
++    last = history[-1].model_copy(update={"response_metadata": {"id": "resp_after_edit"}})
++    messages = [*history[:-1], last, HumanMessage(content="What happened?")]
++    request = ModelRequest(model=model, messages=messages)
++    projected = middleware._model_request(request)
++    payload = model._get_request_payload(projected.messages)
++    assert model._get_request_payload(messages)["previous_response_id"] == "resp_after_edit"
++    if read_pii and not write_pii:
++        assert "previous_response_id" not in payload
++        (output,) = [item["output"] for item in payload["input"] if item.get("type") == "function_call_output"]
++        assert "omitted" in json.loads(output)["reviewer_edit"]
++        assert address not in json.dumps(payload)
++    else:
++        assert payload["previous_response_id"] == "resp_after_edit"
++
++
++@pytest.mark.parametrize("action", ["approve", "edit"])
++def test_unmodified_approval_preserves_tool_result(action):
++    from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY
++
++    graph, config, calls = graph_fixture()
++    paused = graph.invoke({"messages": [("user", "write original")]}, config)
++    extra = {"args": {"value": "original"}} if action == "edit" else {}
++    state = graph.invoke(Command(resume=response(paused, action, **extra)), config)
++    result = next(m for m in state["messages"] if isinstance(m, ToolMessage))
++    assert calls == ["original"]
++    assert result.content == "written"
++    assert APPROVED_ARGS_KEY not in result.additional_kwargs
++
++
++@pytest.mark.parametrize("kind", ["role", "type"])
++@pytest.mark.parametrize("named", [False, True])
++def test_approved_command_dict_keeps_the_edit_and_sibling_state(kind, named):
++    from langchain_core.messages import convert_to_messages
++
++    from deerflow.agents.middlewares.tool_result_meta import tool_result_for_model
++    from deerflow.approvals.middleware import _record_edit
++    from deerflow.runtime.goal import format_visible_conversation
++
++    call = {"id": "a", "name": "reserve", "args": {"slot": "A"}}
++    identity = {"changes": [{"path": ["slot"], "value": "B"}], "omitted": False}
++    other = {"role": "tool", "tool_call_id": "b", "content": "other"}
++    raw = {kind: "tool", "tool_call_id": "a", "content": "OK", "additional_kwargs": {"ui_hidden": True}}
++    if named:
++        raw["name"] = "reserve"
++    result = _record_edit(Command(update={"messages": [other, raw], "history": ["saved"]}), "a", identity)
++    assert result.update["history"] == ["saved"]
++    assert result.update["messages"][0] == {"role": "tool", "tool_call_id": "b", "content": "other"}
++    message = convert_to_messages(result.update["messages"])[1]
++    assert message.content == "OK" and message.additional_kwargs["ui_hidden"]
++    history = [AIMessage(content="", tool_calls=[call]), message]
++    assert '"B"' in json.loads(tool_result_for_model(message).content)["reviewer_edit"]
++    assert "Reviewer edit:" in format_visible_conversation(history)
++
++
++@pytest.mark.parametrize("name", [None, "alias"])
++def test_edit_notice_survives_guard_and_keeps_result_name(name):
++    from deerflow.agents.middlewares.tool_result_meta import tool_result_for_model
++    from deerflow.approvals.middleware import _record_edit
++
++    blocked = ToolMessage(content="Denied", status="error", tool_call_id="a", name=name)
++    projected = tool_result_for_model(_record_edit(blocked, "a", {"changes": [], "omitted": True}))
++    assert "reviewer_edit" in json.loads(projected.content)
++    assert blocked.name == name and blocked.content == "Denied" and projected.status == "error"
+diff --git a/backend/tests/test_tool_result_meta.py b/backend/tests/test_tool_result_meta.py
+index f522cab..23dce71 100644
+--- a/backend/tests/test_tool_result_meta.py
++++ b/backend/tests/test_tool_result_meta.py
+@@ -671,0 +672,43 @@ def test_normalize_tool_result_command_task_failures(subagent_status: str):
++
++
++@pytest.mark.parametrize("kind", ["error", "blocks", "structured", "analysis"])
++def test_approval_notice_is_request_local_and_visible_to_goal(kind):
++    from langchain_core.messages import AIMessage, HumanMessage
++
++    from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY, tool_result_for_model
++    from deerflow.runtime.goal import format_visible_conversation
++
++    call = {"id": "call", "name": "write_file", "args": {"path": "/mnt/user-data/workspace/A.txt"}}
++    path = "/mnt/user-data/workspace/B.txt"
++    identity = {"changes": [{"path": ["path"], "value": path}], "omitted": False}
++    kwargs = {APPROVED_ARGS_KEY: identity}
++    status = "error" if kind in {"error", "analysis"} else "success"
++    if kind in {"analysis", "structured"}:
++        kwargs[TOOL_META_KEY] = {"source": "content_analysis" if kind == "analysis" else "tool_return", "status": status}
++    content = [{"type": "text", "text": "OK"}] if kind == "blocks" else "x" * 4000
++    msg = ToolMessage(name="write_file", tool_call_id="call", content=content, status=status, additional_kwargs=kwargs)
++    raw = msg.model_dump()
++    view = tool_result_for_model(msg)
++    assert tool_result_for_model(view).content == view.content
++    if kind == "blocks":
++        assert path in view.content[0]["text"] and view.content[1:] == content
++    else:
++        envelope = json.loads(view.content)
++        assert "original proposal" in envelope["reviewer_edit"]
++        assert path in envelope["reviewer_edit"] and envelope["content"] == content
++        if status == "error":
++            assert envelope["status"] == "error"
++    assert APPROVED_ARGS_KEY not in view.additional_kwargs
++    messages = [HumanMessage(content="write"), AIMessage(content="", tool_calls=[call]), msg, AIMessage(content="done")]
++    assert path in format_visible_conversation(messages)
++    for text in (str(tool_result_for_model(msg, redact=True).content), format_visible_conversation(messages, redact=True)):
++        assert path not in text and "omitted" in text
++    assert msg.model_dump() == raw
++
++
++@pytest.mark.parametrize("edit", [None, [], {"id": "another"}, {"id": "call", "name": "write_file", "proposal": [], "actual": {}}])
++def test_unusable_approval_metadata_leaves_plain_text_unchanged(edit):
++    from deerflow.agents.middlewares.tool_result_meta import APPROVED_ARGS_KEY, tool_result_for_model
++
++    msg = ToolMessage(name="write_file", tool_call_id="call", content="OK", additional_kwargs={APPROVED_ARGS_KEY: edit})
++    assert tool_result_for_model(msg) is msg

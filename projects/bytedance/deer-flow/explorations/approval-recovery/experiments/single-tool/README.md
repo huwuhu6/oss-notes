@@ -569,3 +569,35 @@ git -C .. apply --unidiff-zero "$PROBES/p14-ordering.patch" || exit 1
 汇总每组工具入口、评估时的操作键及末轮状态。on/off 切换 resolve_handles_in_args。模型始终提议 A，批准 A 后依次改到 B、C、D。测试模型与评估器固定，工具实际写文件，large 在成功后将返回值替换为一万字符触发真实外置。reordered 仅增加 [#9317 的 agent.py 插入位置改动](https://github.com/bytedance/deer-flow/blob/0a8092308e70e0efcd85ab328eb77b747d8e1e54/backend/packages/harness/deerflow/agents/lead_agent/agent.py)，未测试整个 PR。
 
 句柄组三个独立线程各一次调用，注入句柄映射，沿用原解析器。edit 从 A 的句柄改到 B 路径，alias 直接传 B 的句柄，literal 直接传 B 路径。核对入口、落盘、相同输出下的键，不能把独立线程各自的 new 相加推算同一 Goal 的续跑次数。原型仅检验判重分支，未处理客户端字段过滤、无审批链和重载等正式实现要求。
+
+### P14 结果来源与恢复
+
+[937aeed](https://github.com/bytedance/deer-flow/commit/937aeed19c8ae730518a59ccf30e05a02a1d47db)，Linux、Python 3.12.16，锁文件与 7691782 相同。使用两个干净独立检出，在仓库外准备 PROBES，复制本节的补丁、[专项测试](test_p14.py)、p14.py、goal_path.py、reverse_goal.py。按环境说明准备 backend/.venv。以下两组从各自检出根目录开始。
+
+**独立候选。** [补丁](p14-independent.patch)在工具结果进入时清理同名字段，审批返回时按调用 ID 写入，隔离客户端输入和公共序列化。依次运行专项、上游相关组及人工审批接口。
+
+```bash
+git apply --unidiff-zero "$PROBES/p14-independent.patch" || exit 1
+cd backend || exit 1
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+.venv/bin/python -m pytest "$PROBES/test_p14.py" -q
+.venv/bin/python -m pytest tests/test_goal_operation_progress{,_worker}.py tests/test_tool_approval.py tests/test_tool_receipt{,_middleware}.py tests/test_goal_runtime.py tests/test_goal_worker.py tests/test_goal_checkpoint_resume.py tests/test_tool_result_meta.py tests/test_tool_error_handling_middleware.py tests/test_gateway_services.py tests/test_serialization.py -q
+.venv/bin/python -m pytest tests/test_hitl_approval_api.py -q
+```
+
+**复用 P9。** [基底](p14-base-10013.patch)为 [#10013](https://github.com/bytedance/deer-flow/pull/10013) 在 17c49c5fa00d57e43d211e15e99fe98a42fbc776 的代码与测试差异应用到本基线后的快照，未包含其他分支历史。再应用[增量](p14-on-p9.patch)和[测试差异](p14-tests-on-p9.patch)。
+
+```bash
+git apply --unidiff-zero "$PROBES/p14-base-10013.patch" || exit 1
+git apply --unidiff-zero "$PROBES/p14-on-p9.patch" || exit 1
+patch -o "$PROBES/test_stack.py" "$PROBES/test_p14.py" < "$PROBES/p14-tests-on-p9.patch" || exit 1
+cd backend || exit 1
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+.venv/bin/python -m pytest "$PROBES/test_stack.py" tests/test_goal_operation_progress{,_worker}.py tests/test_tool_approval.py tests/test_tool_result_meta.py tests/test_gateway_services.py tests/test_serialization.py -q
+```
+
+[Gateway 结果](p14-gateway-937aeed.jsonl)按 candidate 区分。两组都在 backend 重用 [P14 判重对照](#p14-判重对照)的 Full / Delta 循环。独立版运行全部四种场景，复用版只运行 goal_path-edit 和 reverse_goal-edit。归档只保留提议、批准路径、执行入口和末轮状态。共 12 组。模型与评估器固定，实际写读文件。未叠加 #9317。SQLite 重开测试关闭连接后由新图读取同一文件，未模拟进程崩溃。
+
+专项先用外部输入与工具自带字段检查原型。最初 12 项中 5 项失败，涉及客户端输入、两种序列化表示和无审批时两种返回类型。只清理对象后，另加的四组字典 Command 仍全部失败。真实工具图验证顶层和 additional_kwargs 里的同名字段都会进入历史。独立版在 normalize_tool_result 清除它们，再按匹配 ID 写入。复用版保持 P9 的失败提示，审批记录存在仍需验证操作键为空。另测开启和关闭脱敏。两版回归集合不同，数量不能合并。
+
+本次结果为独立版专项 28 项、相关上游测试 1086 项、审批接口 70 项全部通过。复用版含 30 项专项和 P9 测试在内共 908 项通过。没有运行整个后端套件。独立版的业务工具失败不写操作摘要；复用版的摘要描述已批准的参数，失败时由 Goal 的成功校验排除。验证后者时，最初沿用独立版的“失败时没有编辑记录”断言会误报，改为同时核对审批信息与操作键为空。

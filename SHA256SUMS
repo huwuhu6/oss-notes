@@ -159,3 +159,9 @@ f36a95c36639a1c782647cf0f81ad4b6ada9cf4fb9fd3abf85b29c51d0ae4196  projects/byted
 2d1146ee3efcc3c8e2bdddae2a58a78a35b14c7b23e9aeea6926f07b5fd5937c  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-one.patch
 611d60d91feb5c216d84fed745b7f9d239e44bd23f69eda75ee735c118a46699  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-ordering.patch
 6961c312c750367c34c2f0c64a3ed9289c0a531f1d7d05b0e6557736b9c135d1  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-one-7691782.jsonl
+aca37370454727042ea1449ca879d7cb4bfc2be9224bf393870791aba7cc77c8  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-base-10013.patch
+b6b344c9302ec6f5fc33777ddcbba6317cad8e87b83eddcefa79c8eff8414cc6  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-gateway-937aeed.jsonl
+f7e8b3af199878055f0ca544433081e55a45d847b920bcdab2572bee4094b86c  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-independent.patch
+87af39ca7a1ea175ae8fb26352bf460b9341c846b77df0e6987951cfe0b32e90  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-on-p9.patch
+894a6d6e8bd5b44cb0b0feeb4a41d8b7485fa66b787488e99c8338539a5f37f6  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-tests-on-p9.patch
+6112d2d4ddbd9fad7f15a5173f538d54012ba267f538fa2892651711c5cd7eca  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/test_p14.py

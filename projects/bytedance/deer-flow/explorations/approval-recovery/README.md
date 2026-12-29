@@ -6,7 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
-| P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) | 7691782，8 组 Gateway、12 组非文件审批图、[顺序与变换](experiments/single-tool/README.md#p14-回执顺序与提前返回)、[单字段原型](experiments/single-tool/README.md#p14-单字段与句柄) |
+| P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) · [候选比较](experiments/single-tool/README.md#p14-结果来源与恢复) | 937aeed 两版修复与 12 组 Gateway。7691782，8 组 Gateway、12 组非文件审批图、[顺序与变换](experiments/single-tool/README.md#p14-回执顺序与提前返回)、[单字段原型](experiments/single-tool/README.md#p14-单字段与句柄) |
 | P9 拆分前的 v4 候选 | [完整补丁 v4](experiments/single-tool/review-v4-dda5a2c.patch) · [仅看自审修复](experiments/single-tool/review-v3-to-v4.patch) · [结论](#p9-自审修复) · [复现](experiments/single-tool/README.md#p9-自审修复) | dda5a2c，不依赖 #9317 |
 | P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
 | P9 三轮审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
@@ -564,6 +564,15 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 本次相关测试两组分别通过 1093 项和 674 项，另有 67 项跳过。后端 Ruff 与格式检查通过。未运行完整后端测试。
 
 ## P14 审批编辑后的 Goal 进度判重
+
+**937aeed 建议优先复用 P9，单独提交判重改动。** [两种候选](experiments/single-tool/README.md#p14-结果来源与恢复)都能修复默认设置下的两个方向。Full 和 Delta 各写满四次，重复读取则在首次读取后连续两次新增为零，停止自动续跑。两版均不改回执校验。关闭句柄解析且输出外置仍受下文顺序限制。
+
+| 方案 | 生产代码增量 | 取舍 |
+|---|---|---|
+| 独立字段 | 6 文件，+70 / −14 | 可直接基于 main。与 #10013 按 937aeed 做文件级三方合并时，services、tool_result_meta、审批中间件及 serialization 均冲突 |
+| 在 P9 编辑记录中加 operation | 4 文件，+31 / −12 | 复用调用匹配、输入过滤、公共输出过滤。只从完整批准参数计算摘要，展示详情省略时仍能判重。提交前需按 P9 最终结构复核 |
+
+**验证中改变方案的反例。** 工具可返回 Command 包含字典，LangChain 转换时会把顶层附加字段并入 additional_kwargs。仅在审批层检查 ToolMessage 既漏掉字典，也无法清理关闭审批时工具自带的字段。两版都在结果进入时先清理，匹配审批后再写入。P9 版工具失败仍保留编辑说明，失败结果不产生操作键。无标记旧消息沿用原规则，未还原历史编辑。SQLite 重开后直接 B 与编辑到 B 的键相同，已有 B 时新增为零。
 
 P9 的 [#10013](https://github.com/bytedance/deer-flow/pull/10013) 让模型和评估器看到审批改动。P14 单独研究 Goal 如何判断一次成功操作是否带来了新进展。以下实验沿用拆分前的 P9 编号。
 

@@ -1,0 +1,150 @@
+--- test_p14.py
++++ test_stack.py
+@@ -12 +12,3 @@
+-from deerflow.agents.middlewares.tool_error_handling_middleware import ToolErrorHandlingMiddleware
++from deerflow.agents.middlewares.tool_error_handling_middleware import (
++    ToolErrorHandlingMiddleware,
++)
+@@ -16 +18 @@
+-KEY = "deerflow_approved_operation"
++KEY = "deerflow_approval_edit"
+@@ -20 +22,6 @@
+-    return ToolMessage(content="written", name="external_write", tool_call_id="call", additional_kwargs={KEY: "a" * 16, "custom": "keep"})
++    return ToolMessage(
++        content="written",
++        name="external_write",
++        tool_call_id="call",
++        additional_kwargs={KEY: "a" * 16, "custom": "keep"},
++    )
+@@ -42 +49,3 @@
+-    assert serialize_lc_object(msg.model_dump() if as_dict else msg)["additional_kwargs"] == {"custom": "keep"}
++    assert serialize_lc_object(msg.model_dump() if as_dict else msg)[
++        "additional_kwargs"
++    ] == {"custom": "keep"}
+@@ -51 +60,3 @@
+-    request = SimpleNamespace(tool_call={"id": "call", "name": "external_write", "args": {}})
++    request = SimpleNamespace(
++        tool_call={"id": "call", "name": "external_write", "args": {}}
++    )
+@@ -53 +64,3 @@
+-    assert KEY not in msg.additional_kwargs and msg.additional_kwargs["custom"] == "keep"
++    assert (
++        KEY not in msg.additional_kwargs and msg.additional_kwargs["custom"] == "keep"
++    )
+@@ -72 +85,3 @@
+-    expected = {"edit": direct("B"), "approve": direct("original"), "reject": []}[action]
++    expected = {"edit": direct("B"), "approve": direct("original"), "reject": []}[
++        action
++    ]
+@@ -96 +111,5 @@
+-    prior = {"last_evaluation": {"operation_progress": {"version": 1, "seen_keys": direct("B")}}}
++    prior = {
++        "last_evaluation": {
++            "operation_progress": {"version": 1, "seen_keys": direct("B")}
++        }
++    }
+@@ -104 +123 @@
+-    msg.additional_kwargs = {} if value is None else {KEY: value}
++    msg.additional_kwargs = {} if value is None else {KEY: {"operation": value}}
+@@ -119 +138 @@
+-    from deerflow.agents.middlewares.tool_result_meta import set_approved_operation
++    from deerflow.approvals.middleware import _record_edit
+@@ -124,2 +143,2 @@
+-    assert set_approved_operation(cmd, "b" * 16, call_id="call") is cmd
+-    assert msg.additional_kwargs[KEY] == "b" * 16
++    assert _record_edit(cmd, "call", {"operation": "b" * 16}) is cmd
++    assert msg.additional_kwargs[KEY]["operation"] == "b" * 16
+@@ -131 +150,2 @@
+-async def test_business_tool(error):
++@pytest.mark.parametrize("redact", [True, False])
++async def test_business_tool(error, redact):
+@@ -135 +155,6 @@
+-    from test_tool_approval import AppConfig, HitlApprovalConfig, ToolApprovalMiddleware, build_single_tool_call_model
++    from test_tool_approval import (
++        AppConfig,
++        HitlApprovalConfig,
++        ToolApprovalMiddleware,
++        build_single_tool_call_model,
++    )
+@@ -143,6 +168,28 @@
+-        return ToolMessage(tool_call_id="call", name="external_write", status="error" if error else "success", content="failed" if error else "written", additional_kwargs={KEY: "a" * 16})
+-
+-    policy = HitlApprovalConfig(enabled=True, tools=["external_write"], default_mode="ask")
+-    app = AppConfig(sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"}, hitl_approval=policy)
+-    model = build_single_tool_call_model(tool_name="external_write", tool_args={"value": "original"}, tool_call_id="call")
+-    graph = create_agent(model, tools=[external_write], middleware=[ToolApprovalMiddleware(policy, app_config=app), ToolErrorHandlingMiddleware()], checkpointer=InMemorySaver())
++        return ToolMessage(
++            tool_call_id="call",
++            name="external_write",
++            status="error" if error else "success",
++            content="failed" if error else "written",
++            additional_kwargs={KEY: "a" * 16},
++        )
++
++    policy = HitlApprovalConfig(
++        enabled=True, tools=["external_write"], default_mode="ask"
++    )
++    app = AppConfig(
++        sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"},
++        hitl_approval=policy,
++    )
++    app.pii_redaction.enabled = redact
++    model = build_single_tool_call_model(
++        tool_name="external_write", tool_args={"value": "original"}, tool_call_id="call"
++    )
++    graph = create_agent(
++        model,
++        tools=[external_write],
++        middleware=[
++            ToolApprovalMiddleware(policy, app_config=app),
++            ToolErrorHandlingMiddleware(),
++        ],
++        checkpointer=InMemorySaver(),
++    )
+@@ -151 +198,3 @@
+-    done = await graph.ainvoke(Command(resume=response(pause, "edit", args={"value": "B"})), cfg)
++    done = await graph.ainvoke(
++        Command(resume=response(pause, "edit", args={"value": "B"})), cfg
++    )
+@@ -155 +204,3 @@
+-    assert (KEY in msg.additional_kwargs) == (not error)
++    # Approval edits remain visible on failure. Only successful outcomes count.
++    assert msg.additional_kwargs[KEY]["operation"] != "a" * 16
++    assert bool(msg.additional_kwargs[KEY]["changes"]) == (not redact)
+@@ -165 +216,6 @@
+-    from test_tool_approval import AppConfig, HitlApprovalConfig, ToolApprovalMiddleware, build_single_tool_call_model
++    from test_tool_approval import (
++        AppConfig,
++        HitlApprovalConfig,
++        ToolApprovalMiddleware,
++        build_single_tool_call_model,
++    )
+@@ -173 +229,3 @@
+-        row = dict(role="tool", tool_call_id="call", content="written", name="external_write")
++        row = dict(
++            role="tool", tool_call_id="call", content="written", name="external_write"
++        )
+@@ -180,3 +238,10 @@
+-    policy = HitlApprovalConfig(enabled=enabled, tools=["external_write"], default_mode="ask")
+-    app = AppConfig(sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"}, hitl_approval=policy)
+-    model = build_single_tool_call_model(tool_name="external_write", tool_args={"value": "original"}, tool_call_id="call")
++    policy = HitlApprovalConfig(
++        enabled=enabled, tools=["external_write"], default_mode="ask"
++    )
++    app = AppConfig(
++        sandbox={"use": "deerflow.sandbox.local:LocalSandboxProvider"},
++        hitl_approval=policy,
++    )
++    model = build_single_tool_call_model(
++        tool_name="external_write", tool_args={"value": "original"}, tool_call_id="call"
++    )
+@@ -186 +251,3 @@
+-    graph = create_agent(model, tools=[external_write], middleware=layers, checkpointer=InMemorySaver())
++    graph = create_agent(
++        model, tools=[external_write], middleware=layers, checkpointer=InMemorySaver()
++    )
+@@ -190 +257,3 @@
+-        done = graph.invoke(Command(resume=response(done, "edit", args={"value": "B"})), cfg)
++        done = graph.invoke(
++            Command(resume=response(done, "edit", args={"value": "B"})), cfg
++        )
