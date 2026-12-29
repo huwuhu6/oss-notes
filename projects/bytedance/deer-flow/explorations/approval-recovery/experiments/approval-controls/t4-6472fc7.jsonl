@@ -1,0 +1,8 @@
+{"case": "test_t4[full-choices0]", "http": [200, 409], "runs": ["success"], "writes": 1, "ok": 1, "rejected": 0, "state": "idle"}
+{"case": "test_t4[full-choices1]", "http": [409, 200], "runs": ["success"], "writes": 0, "ok": 0, "rejected": 1, "state": "idle"}
+{"case": "test_t4[full-choices2]", "http": [409, 200], "runs": ["success"], "writes": 1, "ok": 1, "rejected": 0, "state": "idle"}
+{"case": "test_t4[full-choices3]", "http": [409, 200], "runs": ["success"], "writes": 0, "ok": 0, "rejected": 1, "state": "idle"}
+{"case": "test_t4[delta-choices0]", "http": [409, 200], "runs": ["success"], "writes": 1, "ok": 1, "rejected": 0, "state": "idle"}
+{"case": "test_t4[delta-choices1]", "http": [409, 200], "runs": ["success"], "writes": 0, "ok": 0, "rejected": 1, "state": "idle"}
+{"case": "test_t4[delta-choices2]", "http": [200, 409], "runs": ["success"], "writes": 0, "ok": 0, "rejected": 1, "state": "idle"}
+{"case": "test_t4[delta-choices3]", "http": [200, 409], "runs": ["success"], "writes": 0, "ok": 0, "rejected": 1, "state": "idle"}

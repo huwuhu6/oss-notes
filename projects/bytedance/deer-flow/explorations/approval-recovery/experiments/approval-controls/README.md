@@ -58,3 +58,22 @@ py="$DF/backend/.venv/bin/python"
 | both | 都批准，等 A 的成功消息写入 Writes，再让 B 写完退出 72 | B | 成功 / 未知 |
 
 通过 AsyncSqliteSaver.aput_writes 返回后的信号控制顺序。恢复只拒绝仍在等待的项目。仅覆盖上述时序，不推断任意并发下的执行次数。撤销授权用图快照测试，未通过浏览器或真实外部服务验证。
+
+## T4 并发审批
+
+[脚本](test_t4.py) · [逐组结果](t4-6472fc7.jsonl) · [源码](https://github.com/huwuhu6/deer-flow/tree/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend)
+
+Windows，Python 3.12.1，按 backend/uv.lock 安装，LangGraph 1.2.14。复用 tests/test_hitl_approval_api.py 的模拟模型和临时 SQLite 数据库。复制脚本到仓库外，进入独立检出的 backend。PowerShell 中将 $probe 指向复制后的脚本，分进程运行两种模式。同进程从 full 切到 delta 时应用要求重启，该次启动失败未计入结果。
+
+~~~powershell
+$env:PYTHONPATH = "$PWD\tests"
+foreach ($mode in 'full','delta') {
+    .\.venv\Scripts\python.exe -m pytest $probe -q -s --tb=short -k $mode
+}
+~~~
+
+两个线程共用同一登录态和 TestClient。两次真实校验都返回同一审批编号后才放行。choices0 至 choices3 依次为批准/批准、批准/拒绝、拒绝/批准、拒绝/拒绝。http 按提交者排列，不能据此判断谁先到。只保留输出中 T4DATA 后的 JSON。
+
+每组预期一个 200 和一个 409。检查被接受的运行结果、最终会话状态、工具消息和 LocalSandbox.write_file 的实际调用次数。写入相同内容两次也能计数。未模拟不同进程、崩溃或不同账号。
+
+8 组均通过。3 组批准生效，各调用一次写入并返回 OK。5 组拒绝生效，均未写入且返回拒绝理由。每组只有一条工具结果，最终均为 idle。

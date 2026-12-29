@@ -6,6 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
+| T4 两个请求能否同时答复 | [结论](#t4-并发审批) · [复现](experiments/approval-controls/README.md#t4-并发审批) | 6472fc7，单进程 Gateway + SQLite，8 组 |
 | P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) · [候选比较](experiments/single-tool/README.md#p14-结果来源与恢复) | 937aeed 两版修复与 12 组 Gateway。7691782，8 组 Gateway、12 组非文件审批图、[顺序与变换](experiments/single-tool/README.md#p14-回执顺序与提前返回)、[单字段原型](experiments/single-tool/README.md#p14-单字段与句柄) |
 | P9 拆分前的 v4 候选 | [完整补丁 v4](experiments/single-tool/review-v4-dda5a2c.patch) · [仅看自审修复](experiments/single-tool/review-v3-to-v4.patch) · [结论](#p9-自审修复) · [复现](experiments/single-tool/README.md#p9-自审修复) | dda5a2c，不依赖 #9317 |
 | P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
@@ -222,7 +223,7 @@ python verify.py "$lab/next.jsonl"
 
 ## 其他边界
 
-P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8 撤销和 P9 编辑见 [P2 对照](#p2-恢复证据与边界)。T3 见[排队对照](#t3-审批前排队)，T4 未验证，见 Board。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
+P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8 撤销和 P9 编辑见 [P2 对照](#p2-恢复证据与边界)。T3 见[排队对照](#t3-审批前排队)，T4 见[并发审批](#t4-并发审批)。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
 
 ## 源码与证据定位
 
@@ -242,6 +243,12 @@ P7 已验证两项混合审批和双批准后部分写入，见[双工具实验]
 | 缺失结果 | harness/agents/middlewares/dangling_tool_call_middleware.py 请求覆盖逻辑 |
 
 LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1.2.14/libs/langgraph/langgraph/pregel/_loop.py) 的 _first、after_tick、_put_checkpoint 可核对输入与提交。P11 独立证据见 [专题](../pending-tool-results/README.md)。历史动机不代表已重新核验全部上游状态。
+
+## T4 并发审批
+
+同一条审批同时答复两次，[8 组](experiments/approval-controls/README.md#t4-并发审批)均只有一个请求成功，另一个收到 409 冲突。4 组意见不同的实验中，批准生效 1 次，拒绝生效 3 次。两种结果都出现过，没有证据表明拒绝总是优先。每次实际写入次数与生效的决定一致。
+
+[入口检查](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L2873)通过后还要[申请创建运行](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3430-L3455)，并[核对审批编号](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3524-L3549)。实验没有区分具体哪一步返回 409。单进程同一登录态未复现重复执行，暂不改源码。多进程共享数据库或崩溃恢复需另测。
 
 ## T3 审批前排队
 

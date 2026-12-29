@@ -24,7 +24,7 @@
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
 | T2 | 响应 ID 续接（源自 T1） | 研究中 | `T2-e2326f53e0cf` | 288f311 主链模拟 6 例续接截断 ID，候选 88 项通过。#9312 关闭未合并 | 先核实 #9312 关闭原因及原作者后续，再决定是否补充复现。真实服务端未测 | [主链实验](../explorations/response-history/README.md#主链复测) |
 | T3 | 等待前排队消息的恢复 | 已结束 | — | 288f311 普通 Web 三组对照证伪消息丢失。批准、拒绝后均保留原文供手动重试，符合 API 约定 | 上游明确要求自动续发时重开 | [排队对照](../explorations/approval-recovery/README.md#t3-审批前排队) |
-| T4 | 并发审批 | 待探索 | T4-a31dc47dc7c2 | 完成后重复提交不同于两客户端并发 | 验证同时提交 | [审批](../explorations/approval-recovery/README.md) |
+| T4 | 并发审批 | 已结束 | — | 6472fc7 单进程同一登录态 8 组并发答复均一方成功、一方 409，未重复写入 | 多进程共享数据库出现重复执行证据时重开 | [并发审批](../explorations/approval-recovery/README.md#t4-并发审批) |
 
 ## 任务关联
 
