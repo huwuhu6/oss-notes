@@ -1,7 +1,5 @@
 # DeerFlow 研究看板
 
-**选题或接手前先读[项目定位与设计边界](PROJECT.md#项目定位与设计边界)。** DeerFlow 面向通用智能体。假如部署中只有发邮件和排日程的工具，你准备依赖的字段和行为还成立吗？
-
 2026-12-28 · P1 已合并，原多工具矩阵仍限 64c63b1 和 6472fc7。#9740 的 Review 优先级 P1、P2 均归 P11。
 
 [认领规则](../../../../research-workflow.md#任务认领) · 负责会话为 — 表示无人负责。仅推荐不认领，暂停不释放。
@@ -42,4 +40,4 @@
 - **P11 从审批矩阵独立拆出**。natural / writes 暴露追问丢结果，single 关闭审批仍复现。[修复](../explorations/pending-tool-results/README.md#最终补丁与验证)只处理普通追问。遇到审批阻塞回 P6，遇到文件已写却称未执行回 P1。
 - **T1 派生 T2**。T1 查当前截断批次是否执行，T2 查下一请求是否继续引用旧响应。两者与进程崩溃的注入点不同。T3 关注排队消息归属，T4 关注并发消费，均不能从 P6 的串行请求推断。
 
-[项目共同约束](PROJECT.md) · [单项交接](handoffs/README.md) · [实验环境](environment.md)
+[项目背景](PROJECT.md) · [单项交接](handoffs/README.md) · [实验环境](environment.md)
