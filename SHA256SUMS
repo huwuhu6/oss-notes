@@ -165,3 +165,5 @@ f7e8b3af199878055f0ca544433081e55a45d847b920bcdab2572bee4094b86c  projects/byted
 87af39ca7a1ea175ae8fb26352bf460b9341c846b77df0e6987951cfe0b32e90  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-on-p9.patch
 894a6d6e8bd5b44cb0b0feeb4a41d8b7485fa66b787488e99c8338539a5f37f6  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/p14-tests-on-p9.patch
 6112d2d4ddbd9fad7f15a5173f538d54012ba267f538fa2892651711c5cd7eca  projects/bytedance/deer-flow/explorations/approval-recovery/experiments/single-tool/test_p14.py
+7e43bb79214b7ac88c961d0c26b66419e604644c1c7c13b9fd6d3a2ae6410d8b  projects/bytedance/deer-flow/explorations/command-messages/experiments/result.txt
+cdf6aae5ba8e5f5822f13d64276482a40fa45017540b7b155004f0e4b94ca3c8  projects/bytedance/deer-flow/explorations/command-messages/experiments/probe.py

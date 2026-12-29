@@ -1,0 +1,32 @@
+normalize_tool_result
+progress object 1
+False object reserved success ['success']
+False object Error: unavailable error ['error']
+True object reserved success ['success']
+True object Error: unavailable error ['error']
+progress role None
+False role reserved None []
+False role Error: unavailable None []
+True role reserved None []
+True role Error: unavailable None []
+progress type None
+False type reserved None []
+False type Error: unavailable None []
+True type reserved None []
+True type Error: unavailable None []
+prototype
+progress object 1
+False object reserved success ['success']
+False object Error: unavailable error ['error']
+True object reserved success ['success']
+True object Error: unavailable error ['error']
+progress role 1
+False role reserved success ['success']
+False role Error: unavailable error ['error']
+True role reserved success ['success']
+True role Error: unavailable error ['error']
+progress type 1
+False type reserved success ['success']
+False type Error: unavailable error ['error']
+True type reserved success ['success']
+True type Error: unavailable error ['error']
