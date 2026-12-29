@@ -550,3 +550,22 @@ done
 ```
 
 [十组结果](p14-order-7691782.jsonl)前两行来自 Full Gateway。开启回执和工具产物，只切换 resolve_handles_in_args，对照两次编辑后的实际文件和下一轮回执。unknown 供 audit.py 初始化，未触发崩溃实验。后八行由合成消息经过真实输出预算中间件和原版 Goal 函数，分别测试磁盘外置和内联截断、ToolMessage 和 Command、提议与批准回执。metadata_kept 指实验参数字段仍在，reaches_args_key 由是否返回操作键判定。两组独立，未跑完整大输出 Gateway，也未安装候选补丁。
+
+### P14 单字段与句柄
+
+[八组结果](p14-one-7691782.jsonl)均为 7691782、CPython 3.12.16、锁定依赖、Full Gateway。将 [实验脚本](p14_matrix.py)、[单字段原型](p14-one.patch)和[顺序对照](p14-ordering.patch)复制到空目录 PROBES。在干净的独立上游检出根目录执行。
+
+```bash
+git apply --unidiff-zero "$PROBES/p14-one.patch" || exit 1
+cd backend || exit 1
+export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/tests"
+for c in on-small off-small on-large off-large edit-handle alias-handle literal-handle; do
+  .venv/bin/python "$PROBES/p14_matrix.py" "$c" || exit 1
+done
+git -C .. apply --unidiff-zero "$PROBES/p14-ordering.patch" || exit 1
+.venv/bin/python "$PROBES/p14_matrix.py" off-large
+```
+
+汇总每组工具入口、评估时的操作键及末轮状态。on/off 切换 resolve_handles_in_args。模型始终提议 A，批准 A 后依次改到 B、C、D。测试模型与评估器固定，工具实际写文件，large 在成功后将返回值替换为一万字符触发真实外置。reordered 仅增加 [#9317 的 agent.py 插入位置改动](https://github.com/bytedance/deer-flow/blob/0a8092308e70e0efcd85ab328eb77b747d8e1e54/backend/packages/harness/deerflow/agents/lead_agent/agent.py)，未测试整个 PR。
+
+句柄组三个独立线程各一次调用，注入句柄映射，沿用原解析器。edit 从 A 的句柄改到 B 路径，alias 直接传 B 的句柄，literal 直接传 B 路径。核对入口、落盘、相同输出下的键，不能把独立线程各自的 new 相加推算同一 Goal 的续跑次数。原型仅检验判重分支，未处理客户端字段过滤、无审批链和重载等正式实现要求。

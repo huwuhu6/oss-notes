@@ -1,0 +1,42 @@
+diff --git a/backend/packages/harness/deerflow/approvals/middleware.py b/backend/packages/harness/deerflow/approvals/middleware.py
+index 2994f1d..e73c659 100644
+--- a/backend/packages/harness/deerflow/approvals/middleware.py
++++ b/backend/packages/harness/deerflow/approvals/middleware.py
+@@ -303 +303 @@ class ToolApprovalMiddleware(AgentMiddleware):
+-        return decision if isinstance(decision, ToolMessage) else await handler(decision)
++        return decision if isinstance(decision, ToolMessage) else _stamp(request, decision, await handler(decision))
+@@ -317 +317,13 @@ class ToolApprovalMiddleware(AgentMiddleware):
+-        return decision if isinstance(decision, ToolMessage) else handler(decision)
++        return decision if isinstance(decision, ToolMessage) else _stamp(request, decision, handler(decision))
++
++def _stamp(request, decision, result):
++    from deerflow.runtime.goal_progress import operation_digest
++    call = decision.tool_call
++    messages = getattr(result, "update", None)
++    messages = messages.get("messages", []) if isinstance(messages, dict) else [result]
++    for msg in messages if isinstance(messages, (list, tuple)) else [messages]:
++        if isinstance(msg, ToolMessage) and msg.tool_call_id == call["id"]:
++            msg.additional_kwargs.pop("p14_operation", None)
++            if request.tool_call["args"] != call["args"]:
++                msg.additional_kwargs["p14_operation"] = operation_digest(call["name"], call["args"])
++    return result
+diff --git a/backend/packages/harness/deerflow/runtime/goal_progress.py b/backend/packages/harness/deerflow/runtime/goal_progress.py
+index c975cf7..6f805af 100644
+--- a/backend/packages/harness/deerflow/runtime/goal_progress.py
++++ b/backend/packages/harness/deerflow/runtime/goal_progress.py
+@@ -101,6 +101,3 @@ def _successful_operation_key(call: dict[str, Any], message: Any) -> str | None:
+-    args_key = fingerprint["args_sha256"]
+-    if name in _UI_NARRATION_TOOLS and "description" in args:
+-        # Validate the receipt against raw arguments above. Only repetition
+-        # identity excludes narration; native receipts remain unchanged.
+-        operation_args = {key: value for key, value in args.items() if key != "description"}
+-        args_key = hashlib.sha256(json.dumps(operation_args, sort_keys=True, default=str).encode("utf-8")).hexdigest()[: len(canonical["args_sha256"])]
++    args_key = kwargs.get("p14_operation")
++    if not isinstance(args_key, str) or len(args_key) != 16 or any(c not in "0123456789abcdef" for c in args_key):
++        args_key = operation_digest(name, args)
+@@ -148,0 +146,5 @@ def observe_goal_operations(goal: Mapping[str, Any], messages: list[Any]) -> dic
++
++def operation_digest(name, args):
++    if name in _UI_NARRATION_TOOLS:
++        args = {k: v for k, v in args.items() if k != "description"}
++    return hashlib.sha256(json.dumps(args, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]

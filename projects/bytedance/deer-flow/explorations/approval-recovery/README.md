@@ -6,7 +6,7 @@
 
 | 要判断什么 | 先读哪组 | 基线与层级 |
 |---|---|---|
-| P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) | 7691782，8 组 Gateway、12 组非文件审批图、[顺序与变换](experiments/single-tool/README.md#p14-回执顺序与提前返回) |
+| P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) | 7691782，8 组 Gateway、12 组非文件审批图、[顺序与变换](experiments/single-tool/README.md#p14-回执顺序与提前返回)、[单字段原型](experiments/single-tool/README.md#p14-单字段与句柄) |
 | P9 拆分前的 v4 候选 | [完整补丁 v4](experiments/single-tool/review-v4-dda5a2c.patch) · [仅看自审修复](experiments/single-tool/review-v3-to-v4.patch) · [结论](#p9-自审修复) · [复现](experiments/single-tool/README.md#p9-自审修复) | dda5a2c，不依赖 #9317 |
 | P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
 | P9 三轮审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
@@ -583,6 +583,10 @@ P9 的 [#10013](https://github.com/bytedance/deer-flow/pull/10013) 让模型和�
 
 **只在最后替换参数摘要会漏掉哪些操作？** [复测](experiments/single-tool/README.md#p14-回执顺序与提前返回)发现 [回执组装](https://github.com/bytedance/deer-flow/blob/7691782931d70c034069436aabec411895463c84/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py#L514-L533)后还有[审批插入](https://github.com/bytedance/deer-flow/blob/7691782931d70c034069436aabec411895463c84/backend/packages/harness/deerflow/agents/lead_agent/agent.py#L963-L967)。关闭 resolve_handles_in_args 时审批插在第 0 位。Gateway 同样写 B、D，开启时回执记提议 A、C，关闭时记批准 B、D。单独测试输出外置和截断，四组批准回执均在计算 args_key 前返回 None，四组提议回执都生成键。只改最后一步的方案需要先保证回执始终在审批外层，或提前处理批准回执。Edit 只覆盖 args，工具名不变。
 
-**候选与验收。** [#10013](https://github.com/bytedance/deer-flow/pull/10013) 明确保留原判重，通知可省略字段。先从[旧 v4](experiments/single-tool/review-v4-dda5a2c.patch)分离与展示无关的参数摘要，在审批层关联原提议和批准参数，成功结果才计数。验证直接 A ≠ 编辑到 B = 直接 B，两组续跑与直接组一致。保持原始结果变化可计数、仅原生沙箱忽略界面 description、失败不计、旧消息兼容。额外验证回执缺失、错配与外置预览。实现前复核 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 顺序约束。此轮未应用补丁。
+**单字段原型。** [Gateway 复测](experiments/single-tool/README.md#p14-单字段与句柄)保持回执校验不变，编辑后附加归一化参数摘要。小输出两种顺序均为 1、1、1、1。默认开启解析时外置也一致。关闭解析且外置时为 1、0、0，编辑摘要仍在，但回执校验提前返回。仅叠加 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 的审批插入改动后，四次操作键逐个等于默认外置组。该 PR 复核时仍开放。倾向独立推进单字段，将非默认组合列为已知限制，合并前复核顺序。勿将当前漏计固定为长期测试预期。
+
+**句柄。** 将 A 的句柄编辑为 B 路径，与直接使用 B 路径得到相同键。直接传 B 的句柄却得到另一个键，三次实际都写 B。后两组均无编辑，表明既有判重区分句柄与路径。暂不统一别名，也不要求审批层解析后的参数摘要与原始句柄摘要相等。
+
+**前期候选与验收。** [#10013](https://github.com/bytedance/deer-flow/pull/10013) 明确保留原判重，通知可省略字段。先从[旧 v4](experiments/single-tool/review-v4-dda5a2c.patch)分离与展示无关的参数摘要，在审批层关联原提议和批准参数，成功结果才计数。验证直接 A ≠ 编辑到 B = 直接 B，两组续跑与直接组一致。保持原始结果变化可计数、仅原生沙箱忽略界面 description、失败不计、旧消息兼容。额外验证回执缺失、错配与外置预览。实现前复核 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 顺序约束。此轮未应用补丁。
 
 **关联问题**：[旧写入误省略](#哪条写入会被误省略)也可能源于把原提议当作实际操作。它影响模型请求保留的写入正文，单独复核，不纳入判重修复的验收范围。
