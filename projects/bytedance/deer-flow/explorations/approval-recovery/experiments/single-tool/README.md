@@ -539,3 +539,14 @@ done
 [p14.py](p14.py) 复用写入与重复读取脚本，记录提议、审批回复对应的路径和沙箱函数入口，断言批准路径与实参一致。固定写入 content 为 ok、append 为 true，读操作只传路径。归档将各轮 JSON 合入同组 steps，new 为截至该轮的新增数序列。proposed 可多出尚未审批的一次。模型和评估使用替身，真实 Gateway 处理续跑与审批。
 
 [非文件对照](p14-nonfile.patch)在内存审批图切换回执层位置。每组三行依次直接 A、A 改 B、直接 B。断言服务替身收到批准值，核对回执摘要与 Goal 操作键。脚本断言当前缺陷，修复后应改成编辑组与直接 B 一致。
+
+### P14 回执顺序与提前返回
+
+同上 7691782、Linux、Python 3.12.16 和锁文件。将 receipt_order.py、batch_probe.py、recovery_probe.py、audit.py、check.py、receipt_budget.py 复制到独立 PROBES 目录。沿用上一节 backend 工作目录和 PYTHONPATH。
+
+```bash
+.venv/bin/python "$PROBES/receipt_order.py" "$PWD/.." unknown
+.venv/bin/python "$PROBES/receipt_budget.py" | head -8
+```
+
+[十组结果](p14-order-7691782.jsonl)前两行来自 Full Gateway。开启回执和工具产物，只切换 resolve_handles_in_args，对照两次编辑后的实际文件和下一轮回执。unknown 供 audit.py 初始化，未触发崩溃实验。后八行由合成消息经过真实输出预算中间件和原版 Goal 函数，分别测试磁盘外置和内联截断、ToolMessage 和 Command、提议与批准回执。metadata_kept 指实验参数字段仍在，reaches_args_key 由是否返回操作键判定。两组独立，未跑完整大输出 Gateway，也未安装候选补丁。

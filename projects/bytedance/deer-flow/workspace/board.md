@@ -19,7 +19,7 @@
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
 | P12 | 审批信息的脱敏边界 | 待探索 | — | 从 P9 拆出，尚未确认上游缺陷 | 区分现有模型请求、评估输入和配置切换后的历史重放 | [待验证范围](../explorations/approval-recovery/README.md#p12-审批信息的脱敏边界) |
 | P13 | 审批变更在摘要中的保留 | 待探索 | — | 从 P9 拆出，Full 和 Delta 均复现不同批准值产生相同摘要输入 | 检查摘要输入与压缩后历史，结合 P12 明确可见范围 | [对照](../explorations/approval-recovery/README.md#p13-审批变更在摘要中的保留) |
-| P14 | 审批编辑后的 Goal 进度判重 | 研究中 | P14-6968a17226aa | 7691782 的 Full、Delta 均复现提前停跑与多发审批。两种非文件工具交换回执顺序仍误判 | 从 v4 单独提取审批参数摘要，验证两种顺序、旧回执与结果变换 | [接手与复现](../explorations/approval-recovery/README.md#p14-审批编辑后的-goal-进度判重) |
+| P14 | 审批编辑后的 Goal 进度判重 | 研究中 | P14-6968a17226aa | 7691782 的 Full、Delta 均复现提前停跑与多发审批。两种非文件工具交换回执顺序仍误判 | 已确认关闭句柄解析会让批准回执遇到变换时漏计。比较固定顺序与兼容两种摘要，验证旧回执 | [接手与复现](../explorations/approval-recovery/README.md#p14-审批编辑后的-goal-进度判重) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
 | T2 | 响应 ID 续接（源自 T1） | 研究中 | `T2-e2326f53e0cf` | 288f311 主链模拟 6 例续接截断 ID，候选 88 项通过。#9312 关闭未合并 | 先核实 #9312 关闭原因及原作者后续，再决定是否补充复现。真实服务端未测 | [主链实验](../explorations/response-history/README.md#主链复测) |
 | T3 | 等待前排队消息的恢复 | 已结束 | — | 288f311 普通 Web 三组对照证伪消息丢失。批准、拒绝后均保留原文供手动重试，符合 API 约定 | 上游明确要求自动续发时重开 | [排队对照](../explorations/approval-recovery/README.md#t3-审批前排队) |

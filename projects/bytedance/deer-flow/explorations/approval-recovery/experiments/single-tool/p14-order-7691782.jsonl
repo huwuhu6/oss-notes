@@ -1,0 +1,10 @@
+{"case": "full-resolve-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "receipts": ["proposal", "proposal"]}
+{"case": "full-noresolve-edit", "status": "success", "stored": [["A", "C"]], "files": ["B", "D"], "batches": 1, "model": ["A", "C"], "receipts": ["approved", "approved"]}
+{"mode": "disk", "stamp": "proposal", "command": false, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "disk", "stamp": "proposal", "command": true, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "disk", "stamp": "approved", "command": false, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": false}
+{"mode": "disk", "stamp": "approved", "command": true, "transforms": ["externalized"], "metadata_kept": true, "reaches_args_key": false}
+{"mode": "inline", "stamp": "proposal", "command": false, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "proposal", "command": true, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": true}
+{"mode": "inline", "stamp": "approved", "command": false, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": false}
+{"mode": "inline", "stamp": "approved", "command": true, "transforms": ["truncated"], "metadata_kept": true, "reaches_args_key": false}
