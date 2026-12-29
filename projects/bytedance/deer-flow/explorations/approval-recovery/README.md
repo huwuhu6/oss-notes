@@ -544,3 +544,20 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 [Issue #10012](https://github.com/bytedance/deer-flow/issues/10012) 的摘要已改为描述通用的审批参数可见性问题，邮件仅作为模拟复现。[PR #10013](https://github.com/bytedance/deer-flow/pull/10013) 的 Validation 补充了两种内置工具的实际写入对照，代码仍为 95022ed。
 
 将提议的 Weekly briefing 改为 Monthly briefing 后，两个版本的 `update_agent` 都把新描述写入临时 Agent 配置，`str_replace` 也都把新文本写入临时文件。前者只报告改过 description，后者只返回 OK。原版的下一轮请求和 Goal 评估输入都缺少新值，修复版两处均能读到。原样批准时两版都没有编辑通知。详见[八组对照](experiments/single-tool/README.md#审批编辑与内置工具实际写入)。这里验证的是输入可见性，真实模型回答见前面的模拟邮件实验。
+
+### P9 脱敏后的响应链
+
+[WillemJiang 的审查](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5082672016)指出，审批时未脱敏、重开 SQLite 后开启脱敏，本地通知虽然已隐藏编辑值，ChatOpenAI 仍可能只发送新问题和指向旧上下文的 previous_response_id。原先的 Chat Completions 实验没有覆盖 Responses API 的这种行为。
+
+[回归测试和修复](https://github.com/huwuhu6/deer-flow/commit/17c49c5fa00d57e43d211e15e99fe98a42fbc776)扩展了 test_approval_notice_after_sqlite_reopen。在 95022ed 及仅合入上游 f72e80390 的版本上，离线构造 Responses API 请求，四种组合均为一项失败、三项通过。失败请求的 input 只有 What happened?，并携带 resp_after_edit。修复后四项通过。
+
+| 写入时脱敏 | 重开后脱敏 | 本次需要隐藏已保存的变更详情 | 测试中能否沿用响应 ID |
+|---|---|---|---|
+| 关 | 开 | 是 | 否，重放省略详情的工具结果 |
+| 关 | 关 | 否 | 能 |
+| 开 | 开 | 否，原本未保存详情 | 能 |
+| 开 | 关 | 否，原本未保存详情 | 能 |
+
+先检查原始工具消息，因为构造通知时会移除内部元数据。需要隐藏详情时，对请求副本的每条消息调用 without_response_chain_id，避免适配器向前找到更早的响应。原 Checkpoint 保留 ID。只要这份详情仍在请求历史中且开启脱敏，就继续重放，可能增加输入用量。断链不会删除服务商已接收的历史，也不解决压缩后原始工具消息消失的情况。此次仅检查序列化载荷，没有调用线上模型。
+
+本次相关测试两组分别通过 1093 项和 674 项，另有 67 项跳过。后端 Ruff 与格式检查通过。未运行完整后端测试。
