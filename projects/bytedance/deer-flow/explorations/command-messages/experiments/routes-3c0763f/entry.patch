@@ -1,0 +1,57 @@
+diff --git a/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py b/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py
+index 804e7e4..85fb325 100644
+--- a/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py
++++ b/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py
+@@ -402,3 +402,3 @@ class ToolErrorHandlingMiddleware(AgentMiddleware[AgentState]):
+         return self._maybe_stamp(
+-            normalize_tool_result(result, tool_call_id=str(request.tool_call.get("id") or "")),
++            normalize_tool_result(result, tool_call_id=str(request.tool_call.get("id") or ""), tool_name=request.tool_call.get("name")),
+             request,
+@@ -421,3 +421,3 @@ class ToolErrorHandlingMiddleware(AgentMiddleware[AgentState]):
+         return await self._amaybe_stamp(
+-            normalize_tool_result(result, tool_call_id=str(request.tool_call.get("id") or "")),
++            normalize_tool_result(result, tool_call_id=str(request.tool_call.get("id") or ""), tool_name=request.tool_call.get("name")),
+             request,
+diff --git a/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py b/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
+index 23a0e25..808ce26 100644
+--- a/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
++++ b/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py
+@@ -10,6 +10,6 @@ from __future__ import annotations
+ import json
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+ from typing import Literal, get_args
+
+-from langchain_core.messages import ToolMessage
++from langchain_core.messages import ToolMessage, convert_to_messages
+ from langgraph.types import Command
+@@ -230,3 +230,3 @@ def _command_messages(result: Command) -> list | tuple | None:
+
+-def normalize_tool_result(result: ToolMessage | Command, *, tool_call_id: str = "") -> ToolMessage | Command:
++def normalize_tool_result(result: ToolMessage | Command, *, tool_call_id: str = "", tool_name: str | None = None) -> ToolMessage | Command:
+     """Normalize a tool result, handling Command wrappers transparently.
+@@ -242,3 +242,17 @@ def normalize_tool_result(result: ToolMessage | Command, *, tool_call_id: str =
+         return result
+-    for message in messages:
++    converted = None
++    for index, message in enumerate(messages):
++        if tool_call_id and isinstance(message, dict) and message.get("role", message.get("type")) == "tool" and message.get("tool_call_id") == tool_call_id:
++            # ToolNode validates a converted list but returns the original rows.
++            try:
++                (message,) = convert_to_messages([message])
++            except (KeyError, TypeError, ValueError, NotImplementedError):
++                continue
++            if not isinstance(message, ToolMessage):
++                continue
++            if tool_name:
++                message.name = tool_name
++            if converted is None:
++                converted = list(messages)
++            converted[index] = message
+         if not isinstance(message, ToolMessage):
+@@ -248,2 +262,5 @@ def normalize_tool_result(result: ToolMessage | Command, *, tool_call_id: str =
+         normalize_tool_message(message)
++    if converted is not None:
++        rows = tuple(converted) if isinstance(messages, tuple) else converted
++        return replace(result, update={**result.update, "messages": rows})
+     return result

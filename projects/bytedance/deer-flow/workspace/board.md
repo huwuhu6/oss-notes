@@ -20,7 +20,7 @@
 | P12 | 审批信息的脱敏边界 | 待探索 | — | 从 P9 拆出，尚未确认上游缺陷 | 区分现有模型请求、评估输入和配置切换后的历史重放 | [待验证范围](../explorations/approval-recovery/README.md#p12-审批信息的脱敏边界) |
 | P13 | 审批变更在摘要中的保留 | 待探索 | — | 从 P9 拆出，Full 和 Delta 均复现不同批准值产生相同摘要输入 | 检查摘要输入与压缩后历史，结合 P12 明确可见范围 | [对照](../explorations/approval-recovery/README.md#p13-审批变更在摘要中的保留) |
 | P14 | 审批编辑后的 Goal 进度判重 | 研究中 | P14-6968a17226aa | 937aeed 独立版及复用 P9 版通过 12 组 Gateway，覆盖字典结果、无审批和 SQLite 重开 | 优先按 #10013 最终结构整理独立判重提交，复核 #9317 及非默认配置。如 P9 停滞可改用独立版 | [接手与复现](../explorations/approval-recovery/README.md#p14-审批编辑后的-goal-进度判重) |
-| P15 | Command 字典结果漏记状态、回执与工具进度 | 待推进 | P15-ba6a373a82b0 | 937aeed 上 8 组字典缺回执，入口转换原型 12 组对齐，318 项定向通过 | 对照 P9、P14 验证调用隔离与返回结构，再决定独立 PR | [实验与边界](../explorations/command-messages/README.md) |
+| P15 | Command 字典结果漏记状态、回执与工具进度 | 待推进 | P15-ba6a373a82b0 | 3c0763f 复用现有入口，主子链验证，354 项通过，叠加存档 P9、P14 后 908 项通过 | 独立 PR 候选，保留提前返回和历史恢复边界，补正式回归测试 | [路径与原型](../explorations/command-messages/README.md#结果入口的覆盖范围) |
 | T1 | 截断自动恢复 | 待推进 | — | 直连百炼单题 3 次无正文，策略未定 | 确认无人值守需求与成本约束，再扩充真实样本 | [截断](../explorations/output-truncation/README.md) |
 | T2 | 响应 ID 续接（源自 T1） | 研究中 | `T2-e2326f53e0cf` | 288f311 主链模拟 6 例续接截断 ID，候选 88 项通过。#9312 关闭未合并 | 先核实 #9312 关闭原因及原作者后续，再决定是否补充复现。真实服务端未测 | [主链实验](../explorations/response-history/README.md#主链复测) |
 | T3 | 等待前排队消息的恢复 | 已结束 | — | 288f311 普通 Web 三组对照证伪消息丢失。批准、拒绝后均保留原文供手动重试，符合 API 约定 | 上游明确要求自动续发时重开 | [排队对照](../explorations/approval-recovery/README.md#t3-审批前排队) |

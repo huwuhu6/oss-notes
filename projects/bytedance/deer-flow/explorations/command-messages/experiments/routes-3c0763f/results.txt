@@ -1,0 +1,38 @@
+base
+False True ['KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'ArtifactResolutionMiddleware', 'ToolApprovalMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware', 'ClarificationMiddleware']
+False False ['ToolApprovalMiddleware', 'KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware', 'ClarificationMiddleware']
+True True ['KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'ArtifactResolutionMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware']
+False True approve ['A'] ['Command'] None success None None
+False True edit ['B'] ['Command'] None success None None
+False True reject [] [] reserve error None error
+False False approve ['A'] ['Command'] None success None None
+False False edit ['B'] ['Command'] None success None None
+False False reject [] [] reserve error None None
+True True direct ['A'] ['Command'] None success None None
+True True early [] [] None success None None
+df
+False True ['KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'ArtifactResolutionMiddleware', 'ToolApprovalMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware', 'ClarificationMiddleware']
+False False ['ToolApprovalMiddleware', 'KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware', 'ClarificationMiddleware']
+True True ['KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'ArtifactResolutionMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware']
+False True approve ['A'] ['Command'] reserve success success success
+False True edit ['B'] ['Command'] reserve success success success
+False True reject [] [] reserve error None error
+False False approve ['A'] ['Command'] reserve success success success
+False False edit ['B'] ['Command'] reserve success success success
+False False reject [] [] reserve error None None
+True True direct ['A'] ['Command'] reserve success success success
+True True early [] [] None success None None
+combo
+False True ['KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'ArtifactResolutionMiddleware', 'ToolApprovalMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware', 'ClarificationMiddleware']
+False False ['ToolApprovalMiddleware', 'KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware', 'ClarificationMiddleware']
+True True ['KnowledgeScopeMiddleware', 'ToolOutputBudgetMiddleware', 'ToolResultSanitizationMiddleware', 'SandboxMiddleware', 'ToolReceiptMiddleware', 'ArtifactResolutionMiddleware', 'SandboxAuditMiddleware', 'ReadBeforeWriteMiddleware', 'HarnessGuardMiddleware', 'ToolProgressMiddleware', 'ToolErrorHandlingMiddleware']
+False True approve ['A'] ['Command'] reserve success success success
+False True edit ['B'] ['Command'] reserve success success success
+False True reject [] [] reserve error None error
+False False approve ['A'] ['Command'] reserve success success success
+False False edit ['B'] ['Command'] reserve success success success
+False False reject [] [] reserve error None None
+True True direct ['A'] ['Command'] reserve success success success
+True True early [] [] None success None None
+354 passed in 8.04s
+908 passed, 1 warning in 23.31s
