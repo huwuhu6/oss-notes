@@ -8,6 +8,7 @@
 |---|---|---|
 | T4 两个请求能否同时答复 | [结论](#t4-并发审批) · [复现](experiments/approval-controls/README.md#t4-并发审批) | 6472fc7，单进程 Gateway + SQLite，8 组 |
 | P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) · [候选比较](experiments/single-tool/README.md#p14-结果来源与恢复) | 937aeed 两版修复与 12 组 Gateway。7691782，8 组 Gateway、12 组非文件审批图、[顺序与变换](experiments/single-tool/README.md#p14-回执顺序与提前返回)、[单字段原型](experiments/single-tool/README.md#p14-单字段与句柄) |
+| P9 合并后模型与评估器能看到什么 | [合并复盘](#p9-合并复盘) · [内置工具](#发布后的内置工具验证) · [响应链](#p9-脱敏后的响应链) | 6c59fab 合并代码，实验基线见各节 |
 | P9 拆分前的 v4 候选 | [完整补丁 v4](experiments/single-tool/review-v4-dda5a2c.patch) · [仅看自审修复](experiments/single-tool/review-v3-to-v4.patch) · [结论](#p9-自审修复) · [复现](experiments/single-tool/README.md#p9-自审修复) | dda5a2c，不依赖 #9317 |
 | P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
 | P9 三轮审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
@@ -545,7 +546,7 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ## P9 提交记录
 
-[Issue #10012](https://github.com/bytedance/deer-flow/issues/10012) 与 [PR #10013](https://github.com/bytedance/deer-flow/pull/10013) 已发布。[提交 95022ed](https://github.com/huwuhu6/deer-flow/commit/95022ed2ee8181f49da8333a44e0ecf115522b25) 基于 bb78b6d65，与 eb72216 的候选补丁相同。最新基线重跑四个改动过的测试文件，800 项通过，和前述回归有重叠。未修改后端的两份模拟邮件请求与原版实验输入一致。后续跟进 CI 和维护者反馈。
+[Issue #10012](https://github.com/bytedance/deer-flow/issues/10012) 与 [PR #10013](https://github.com/bytedance/deer-flow/pull/10013) 已发布。[提交 95022ed](https://github.com/huwuhu6/deer-flow/commit/95022ed2ee8181f49da8333a44e0ecf115522b25) 基于 bb78b6d65，与 eb72216 的候选补丁相同。提交时重跑四个改动过的测试文件，800 项通过，和前述回归有重叠。未修改后端的两份模拟邮件请求与原版实验输入一致。最终结果见[合并复盘](#p9-合并复盘)。
 
 ### 发布后的内置工具验证
 
@@ -569,6 +570,16 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 先检查原始工具消息，因为构造通知时会移除内部元数据。需要隐藏详情时，对请求副本的每条消息调用 without_response_chain_id，避免适配器向前找到更早的响应。原 Checkpoint 保留 ID。只要这份详情仍在请求历史中且开启脱敏，就继续重放，可能增加输入用量。断链不会删除服务商已接收的历史，也不解决压缩后原始工具消息消失的情况。此次仅检查序列化载荷，没有调用线上模型。
 
 本次相关测试两组分别通过 1093 项和 674 项，另有 67 项跳过。后端 Ruff 与格式检查通过。未运行完整后端测试。
+
+## P9 合并复盘
+
+北京时间 2026-12-30 00:10，WillemJiang [批准](https://github.com/bytedance/deer-flow/pull/10013#pullrequestreview-6547698540)后，[#10013](https://github.com/bytedance/deer-flow/pull/10013) 合入 main，[#10012](https://github.com/bytedance/deer-flow/issues/10012) 随后关闭。[6c59fab](https://github.com/bytedance/deer-flow/commit/6c59fabc4ee481c6734c52af32bd549550efbe24) 与最终 PR 的补丁一致，涉及 6 个生产文件和 4 个测试文件。下述实验在各节标明的版本上运行，合并后只核对差异。
+
+审批把 A 改成 B，工具按 B 执行却只返回 OK。保留原提议能解释模型当时想做什么，保留原输出能核对工具实际报告了什么。两者都没有告诉下一轮 B 是谁。最终方案把有限的结构化变更附在同一调用的工具结果上，在构造模型请求和 Goal 评估输入时才生成通知。Gateway 过滤客户端伪造字段，公开 REST 和 SSE 输出不透传内部记录。
+
+- **怎么证明修到了用户看到的问题？** [固定首轮的模拟邮件实验](#p9-审批编辑可见性提交前验证)中，真实模型正确报告 B 从 0/10 变为 10/10。两组都没有重发，修复后仍有五次提议另发给 A，不能据此声称减少重试。[内置工具对照](#发布后的内置工具验证)再把实际写入与两个消费者的输入逐项比对。
+- **自审漏了什么？** 本地消息已隐藏 B，供应商仍可凭旧响应 ID 续接看到 B 的上下文。[维护者指出后](#p9-脱敏后的响应链)，我们只在需要隐藏已存详情时清除请求副本的响应 ID，保留检查点和正常续接。[审查回复](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5083380175)记录了 SQLite 重开后四组离线载荷验证。
+- **为什么单独拆出判重？** 展示允许因长度或脱敏省略值，写入时省略的值之后无法恢复。不同操作可能显示同样的通知，不能拿通知判断操作相同。P14 另验进度判重。P12 继续界定其他字段的脱敏范围，P13 负责原消息退出上下文后的摘要。结果落盘前崩溃仍可能缺少编辑记录。
 
 ## P14 审批编辑后的 Goal 进度判重
 
