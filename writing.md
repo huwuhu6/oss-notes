@@ -2,7 +2,7 @@
 
 **写给用户自己学习、理解和复习，不是写给陌生读者的通用教材，也不是为了 AI 检索。** 技术事实必须准确；讲解顺序以用户的真实理解过程为准；具体场景与数据优先于抽象定义。
 
-本文只规定**成稿应当是什么样**。素材收集、问题树整理、评审、验收与提交步骤由 [workflow.md](workflow.md) 负责。需要正反例时按需阅读 [writing-examples.md](writing-examples.md)，不要求每次全文加载。
+本文只规定**成稿应当是什么样**。素材收集、问题树整理、评审、验收与提交步骤由 [写作工作流](writing-workflow.md) 负责。需要正反例时按需阅读 [writing-examples.md](writing-examples.md)，不要求每次全文加载。
 
 ## 1. 内容定位与边界
 
@@ -65,4 +65,4 @@
 
 ---
 
-具体的正反例与已认可样稿见 [writing-examples.md](writing-examples.md)。写作执行与审稿清单见 [workflow.md](workflow.md)。
+具体的正反例与已认可样稿见 [writing-examples.md](writing-examples.md)。写作执行与审稿清单见 [写作工作流](writing-workflow.md)。
