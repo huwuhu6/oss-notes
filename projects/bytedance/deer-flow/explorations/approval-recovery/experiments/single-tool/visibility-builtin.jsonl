@@ -1,0 +1,8 @@
+{"version": "base", "tool": "update_agent", "edit": true, "disk": "Monthly briefing", "raw": "Agent 'test-agent' updated successfully. Changed: description. The new configuration takes effect on the next user turn.", "model_sees_B": false, "evaluator_sees_B": false}
+{"version": "base", "tool": "update_agent", "edit": false, "disk": "Weekly briefing", "raw": "Agent 'test-agent' updated successfully. Changed: description. The new configuration takes effect on the next user turn.", "model_sees_B": false, "evaluator_sees_B": false}
+{"version": "base", "tool": "str_replace", "edit": true, "disk": "Monthly briefing", "raw": "OK", "model_sees_B": false, "evaluator_sees_B": false}
+{"version": "base", "tool": "str_replace", "edit": false, "disk": "Weekly briefing", "raw": "OK", "model_sees_B": false, "evaluator_sees_B": false}
+{"version": "fixed", "tool": "update_agent", "edit": true, "disk": "Monthly briefing", "raw": "Agent 'test-agent' updated successfully. Changed: description. The new configuration takes effect on the next user turn.", "model_sees_B": true, "evaluator_sees_B": true}
+{"version": "fixed", "tool": "update_agent", "edit": false, "disk": "Weekly briefing", "raw": "Agent 'test-agent' updated successfully. Changed: description. The new configuration takes effect on the next user turn.", "model_sees_B": false, "evaluator_sees_B": false}
+{"version": "fixed", "tool": "str_replace", "edit": true, "disk": "Monthly briefing", "raw": "OK", "model_sees_B": true, "evaluator_sees_B": true}
+{"version": "fixed", "tool": "str_replace", "edit": false, "disk": "Weekly briefing", "raw": "OK", "model_sees_B": false, "evaluator_sees_B": false}

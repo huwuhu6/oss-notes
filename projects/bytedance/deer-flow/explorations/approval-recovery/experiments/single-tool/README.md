@@ -503,3 +503,15 @@ uv run --no-sync --project backend python "$PROBES/visibility_recovery.py"
 ```
 
 [恢复脚本](visibility_recovery.py)沿用 #9740 的内存夹具，在 ToolNode 模拟 A 改为 B，跳过交互审批。每个[结果](visibility-recovery-eb72216.jsonl)的 before、followup、after 分别表示读取中断状态、追问输入和追问后状态。每一对布尔值表示标记存在、模型视图含变更。16 组通过，夹具仍输出 8 条 unknown node name tools in pending sends 日志。此实验覆盖已有结果，结果未落盘时的回放拒绝由 test_reject_replayed_approval_reports_uncertain_execution 对照。
+
+## 审批编辑与内置工具实际写入
+
+[脚本](visibility_builtin.py)使用测试环境中的脚本模型触发审批，临时目录中的 FileAgentStore 和 LocalSandbox 实际执行写入。只替换路径和存储、沙箱的获取入口，不调用线上模型。分别在 bb78b6d65 和 95022ed 的仓库根目录运行，PROBES 为本实验目录的绝对路径。
+
+```bash
+export PYTHONPATH="$PWD/backend/packages/harness:$PWD/backend/packages/extension-api:$PWD/backend:$PWD/backend/tests"
+# bb78b6d65 使用 base，95022ed 使用 fixed
+uv run --no-sync --project backend python "$PROBES/visibility_builtin.py" base
+```
+
+[输出](visibility-builtin.jsonl)每版四行。edit 为真时由 Weekly briefing 改为 Monthly briefing（B），否则原样批准。disk 是读回的值，raw 是原始返回，最后两列表示下一轮序列化请求和评估输入是否含 B。原样批准时不应出现 B。

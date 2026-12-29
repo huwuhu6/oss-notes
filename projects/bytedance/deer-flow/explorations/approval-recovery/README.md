@@ -538,3 +538,9 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 ## P9 提交记录
 
 [Issue #10012](https://github.com/bytedance/deer-flow/issues/10012) 与 [PR #10013](https://github.com/bytedance/deer-flow/pull/10013) 已发布。[提交 95022ed](https://github.com/huwuhu6/deer-flow/commit/95022ed2ee8181f49da8333a44e0ecf115522b25) 基于 bb78b6d65，与 eb72216 的候选补丁相同。最新基线重跑四个改动过的测试文件，800 项通过，和前述回归有重叠。未修改后端的两份模拟邮件请求与原版实验输入一致。后续跟进 CI 和维护者反馈。
+
+### 发布后的内置工具验证
+
+[Issue #10012](https://github.com/bytedance/deer-flow/issues/10012) 的摘要已改为描述通用的审批参数可见性问题，邮件仅作为模拟复现。[PR #10013](https://github.com/bytedance/deer-flow/pull/10013) 的 Validation 补充了两种内置工具的实际写入对照，代码仍为 95022ed。
+
+将提议的 Weekly briefing 改为 Monthly briefing 后，两个版本的 `update_agent` 都把新描述写入临时 Agent 配置，`str_replace` 也都把新文本写入临时文件。前者只报告改过 description，后者只返回 OK。原版的下一轮请求和 Goal 评估输入都缺少新值，修复版两处均能读到。原样批准时两版都没有编辑通知。详见[八组对照](experiments/single-tool/README.md#审批编辑与内置工具实际写入)。这里验证的是输入可见性，真实模型回答见前面的模拟邮件实验。
