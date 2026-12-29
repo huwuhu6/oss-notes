@@ -1,0 +1,16 @@
+{"mode": "full", "partial": false, "raw": false, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": false, "raw": false, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": false, "raw": true, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": false, "raw": true, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": true, "raw": false, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": true, "raw": false, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": true, "raw": true, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "full", "partial": true, "raw": true, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": false, "raw": false, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": false, "raw": false, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": false, "raw": true, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": false, "raw": true, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": true, "raw": false, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": true, "raw": false, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": true, "raw": true, "rollback": false, "before": [true, true], "followup": [true, true], "after": [true, true]}
+{"mode": "delta", "partial": true, "raw": true, "rollback": true, "before": [true, true], "followup": [true, true], "after": [true, true]}

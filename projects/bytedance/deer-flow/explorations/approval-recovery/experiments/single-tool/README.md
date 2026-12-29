@@ -488,3 +488,18 @@ done
 [59 行输出](review-v4-dda5a2c.jsonl)按脚本顺序拼接，包含观测和已知限制，不能全部计作通过的测试。前 25 行沿用上节的审批图及摘要格式。接下来 16 行使用[新中断夹具](recovery_v4.py)，增加 rollback 维度，三次采样均断言标记和通知存在。其余为 6 组内置工具、4 组模拟邮件、3 组文件读回、3 组批量审批和 2 组回执顺序对照。脚本模型不访问线上推理服务。中断夹具使用内存存储，输出有未知 tools 节点的 pending sends 日志，状态与调用次数断言通过。
 
 Python 3.12.16 按 dda5a2c 的 uv.lock 同步后，两组回归分别通过 1010 和 519 项，各有一条 TestClient 弃用提示。14 个 Python 文件通过 Ruff 和格式检查。完整补丁重新应用后 15 个文件与候选逐一相同。两文件增量叠加旧基线 v3 后，修改的两个文件与 v4 一致。
+
+## P9 单独验证审批变更可见性
+
+在 eb72216472fd4331d278995efaff8acc977d22c9 上仅应用 [PR2 候选](visibility-eb72216.patch)，不要叠加旧版 v4 或 PR1。使用锁定的后端环境，PROBES 指向本实验目录，运行：
+
+```bash
+git apply --check "$PROBES/visibility-eb72216.patch"
+git apply "$PROBES/visibility-eb72216.patch"
+export PYTHONPATH="$PWD/backend/packages/harness:$PWD/backend/packages/extension-api:$PWD/backend:$PWD/backend/tests"
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{tool_approval,tool_result_meta,tool_error_handling_middleware,goal_runtime,goal_pii,goal_continuation_pii,pii_redaction_middleware,tool_receipt,tool_receipt_middleware,run_worker_delta_resume,goal_operation_progress,goal_operation_progress_worker,tool_output_budget_middleware}.py
+uv run --no-sync --project backend python -m pytest -q backend/tests/test_{gateway_services,hitl_approval_api,serialization,share_snapshots,shares_router,interrupt_serialization}.py
+uv run --no-sync --project backend python "$PROBES/visibility_recovery.py"
+```
+
+[恢复脚本](visibility_recovery.py)沿用 #9740 的内存夹具，在 ToolNode 模拟 A 改为 B，跳过交互审批。每个[结果](visibility-recovery-eb72216.jsonl)的 before、followup、after 分别表示读取中断状态、追问输入和追问后状态。每一对布尔值表示标记存在、模型视图含变更。16 组通过，夹具仍输出 8 条 unknown node name tools in pending sends 日志。此实验覆盖已有结果，结果未落盘时的回放拒绝由 test_reject_replayed_approval_reports_uncertain_execution 对照。
