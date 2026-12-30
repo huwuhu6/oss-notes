@@ -17,7 +17,7 @@
 |---|---|---|
 | T4 两个请求能否同时答复 | [结论](#t4-并发审批) · [复现](experiments/approval-controls/README.md#t4-并发审批) | 6472fc7，单进程 Gateway + SQLite，8 组 |
 | P14 判重为何会同时漏计和多计 | [结论](#p14-审批编辑后的-goal-进度判重) · [复现](experiments/single-tool/README.md#p14-判重对照) · [候选比较](experiments/single-tool/README.md#p14-结果来源与恢复) | 937aeed 两版修复与 12 组 Gateway。7691782，8 组 Gateway、12 组非文件审批图、[顺序与变换](experiments/single-tool/README.md#p14-回执顺序与提前返回)、[单字段原型](experiments/single-tool/README.md#p14-单字段与句柄) |
-| P9 合并后模型与评估器能看到什么 | [合并复盘](#p9-合并复盘) · [内置工具](#发布后的内置工具验证) · [响应链](#p9-脱敏后的响应链) · [离线输入](experiments/single-tool/README.md#p9-离线邮件输入) · [合并后反馈](#p9-合并后反馈) | 6c59fab 合并代码，实验基线见各节 |
+| P9 合并后模型与评估器能看到什么 | [合并复盘](#p9-合并复盘) · [内置工具](#发布后的内置工具验证) · [响应链](#p9-脱敏后的响应链) · [离线输入](experiments/single-tool/README.md#p9-离线邮件输入) · [合并后反馈](#p9-合并后反馈) | 6c59fab 合并代码，[5ee0453 独立复现](experiments/single-tool/README.md#p9-合并后独立复现) |
 | P9 拆分前的 v4 候选 | [完整补丁 v4](experiments/single-tool/review-v4-dda5a2c.patch) · [仅看自审修复](experiments/single-tool/review-v3-to-v4.patch) · [结论](#p9-自审修复) · [复现](experiments/single-tool/README.md#p9-自审修复) | dda5a2c，不依赖 #9317 |
 | P9 v3 独立自审 | [审查结论和数据流](experiments/single-tool/review-v3.md) · [复现](experiments/single-tool/README.md#p9-v3-独立自审) | 801ae95 + v3，发现两个合并前需修复的问题 |
 | P9 三轮审查入口 | [完整候选补丁 v3](experiments/single-tool/review-v3-801ae95.patch) · [通用参数变更](#p9-通用参数变更) · [复现](experiments/single-tool/README.md#p9-通用参数变更) | 801ae95，文件读回、批量审批与模拟邮件 |
@@ -598,6 +598,15 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 2. [历史详情未在读取时校验和限长](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5092629185)。SQLite 重开后，含 `bytes` 的变更让两处消费者在 JSON 序列化时报 TypeError，基线能处理同一检查点。另一个 5,000 字符的值越过写入端 1,024 字节预算，到达两处输入。维护者建议读取时验证条目和预算，异常时仍提示发生过编辑并省略详情，让会话继续。
 
 两者分别涉及批准时的值能否保持不变，以及历史记录是否满足当前读取约束。原有的长字段写入测试与脱敏开关测试没有回答这两个问题。
+
+### P9 独立复核与取舍
+
+2026-12-30，[main 5ee0453](https://github.com/bytedance/deer-flow/commit/5ee04537c66bdcddfeb24e49f38f6aaef71a02b6) 含 6c59fab，此后两个相关文件未改。检索 12 月 29 日起含 approval 的 Issue 和 PR，未见对应跟进。[独立复现与候选对照](experiments/single-tool/README.md#p9-合并后独立复现)证实两条反馈，另证实列表增长能突破写入上限。旧记录中的“未独立复现”只指交接当时。
+
+- [写入](https://github.com/bytedance/deer-flow/blob/5ee04537c66bdcddfeb24e49f38f6aaef71a02b6/backend/packages/harness/deerflow/approvals/middleware.py#L71-L99)直接保留 after[key]。第 346 行生成记录后同一对象继续交给工具，等工具返回才附到结果。只复制最外层字典仍共享列表。建议在调用前仅对已选中的 changes 做一次深拷贝，保留键顺序，跳过已省略的大值。实验用 JSON 往返独立验证复制时机，正式版可避免重复编码。代价是复制最多 1024 字节 JSON 所描述的内容。工具参数、原提议、执行状态、P14 判重与 P15 结果入口保持原义。
+- [读取](https://github.com/bytedance/deer-flow/blob/5ee04537c66bdcddfeb24e49f38f6aaef71a02b6/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py#L56-L67)只检查外层。在两处共用的 approval_notice 校验非空字符串数组路径和互斥的 value、removed=true、omitted=true，允许 null 值。按紧凑 JSON 的 UTF-8 字节数限制整个 changes，复用编码结果展示。开启脱敏就跳过详情。已知编辑的详情异常或超限时整组省略并提示，代价是混合记录中的合法项也不可见，避免把部分变更误当全部。无标记仍无通知。单修读取救不回已被清空的合法列表，单修写入救不了旧记录。
+- 正式实现还需复核错误结果、深嵌套、异常外层、无关元数据、合法空详情、两端脱敏开关及旧响应 ID。实验限定展示长度，未限制编码瞬时内存。沿用[响应链对照](#p9-脱敏后的响应链)，检查隐藏详情时远端是否仍可复用旧内容。
+- 交接保留的线索仅供复查。旧会话观察到部分原生 Gemini 同名并行结果逆序时缺调用 ID，未证明错配。列表结果只改状态时 Anthropic 有 is_error 差异，其他多数所测载荷相同。未覆盖 Ollama，缺逐适配器脚本与原始载荷，不能作为回归结论。[邮件输入](experiments/single-tool/README.md#p9-离线邮件输入)可重新生成。
 
 ## P14 审批编辑后的 Goal 进度判重
 

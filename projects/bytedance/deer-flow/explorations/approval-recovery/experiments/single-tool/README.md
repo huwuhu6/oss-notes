@@ -612,3 +612,18 @@ export PYTHONPATH="$PWD/packages/harness:$PWD/packages/extension-api:$PWD:$PWD/t
 专项先用外部输入与工具自带字段检查原型。最初 12 项中 5 项失败，涉及客户端输入、两种序列化表示和无审批时两种返回类型。只清理对象后，另加的四组字典 Command 仍全部失败。真实工具图验证顶层和 additional_kwargs 里的同名字段都会进入历史。独立版在 normalize_tool_result 清除它们，再按匹配 ID 写入。复用版保持 P9 的失败提示，审批记录存在仍需验证操作键为空。另测开启和关闭脱敏。两版回归集合不同，数量不能合并。
 
 本次结果为独立版专项 28 项、相关上游测试 1086 项、审批接口 70 项全部通过。复用版含 30 项专项和 P9 测试在内共 908 项通过。没有运行整个后端套件。独立版的业务工具失败不写操作摘要；复用版的摘要描述已批准的参数，失败时由 Goal 的成功校验排除。验证后者时，最初沿用独立版的“失败时没有编辑记录”断言会误报，改为同时核对审批信息与操作键为空。
+
+## P9 合并后独立复现
+
+Windows，CPython 3.12.1，DeerFlow 5ee04537c66bdcddfeb24e49f38f6aaef71a02b6，uv sync --locked，langchain 1.3.14、langgraph 1.2.14、langgraph-checkpoint-sqlite 3.1.2。复制[探针](p9_probe.py)与[离线候选](p9_candidate.py)至独立检出根目录，在 backend 用 PowerShell 分两次运行。
+
+~~~powershell
+$env:PYTHONPATH="$pwd/tests;$pwd"
+$env:DEER_FLOW_HOME="$pwd/.p9"
+.venv/Scripts/python ../p9_probe.py
+.venv/Scripts/python ../p9_probe.py --candidate
+~~~
+
+[结果](p9-5ee0453.txt)各列为场景、保存的 changes 紧凑 JSON 字节数、模型请求副本、目标评估输入。bytes 表示无法编码。真实审批中断，模拟工具和模型，不发网络请求。结果取自 graph.get_state，分别调用 _model_request 与 format_visible_conversation。原提议始终 A，工具入口为 B，返回 OK。候选只在本进程替换函数，读取时不改数据库。
+
+同步和异步各测原样、清空、追加 5000 个 x。原版两处均跟随列表变化，候选均保持 B。另十组在 SQLite 用 update_state 替换同一工具结果的详情，关闭后重开。原版二进制值令两处报 TypeError，5027、1025 和 1026 字节（333 个中文字符加结构）的详情均被展示，字符串路径也被接受。候选均提示省略，混合超长记录同样整组隐藏。两版均保留 1024 字节、删除和仅路径省略，无标记均无通知。历史数据为人工构造，未证明正常写入会产生二进制值。
