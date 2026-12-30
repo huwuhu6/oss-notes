@@ -1,6 +1,8 @@
 # P11｜普通追问丢失已持久化工具结果
 
-已结束：[Issue #9738](https://github.com/bytedance/deer-flow/issues/9738)、[PR #9740](https://github.com/bytedance/deer-flow/pull/9740)，北京时间 2026-12-25 06:46 合并至 [60b7852](https://github.com/bytedance/deer-flow/commit/60b78525b50067bb487eea7f1b8be258e4980c8a)。基线 6472fc7。[完整案例](../../case-studies/persisted-tool-results-lost-on-followup.md)。
+**工具结果已保存，普通追问仍可能让模型看到“执行中断”。** 原版处理新输入时没有带上末批待合并的结果。修复把能够可靠配对的结果按原顺序放回追问之前。只覆盖当前会话最新位置的普通输入，不处理审批恢复、历史重放或编辑重跑，也不推断缺失结果的工具是否执行。
+
+[Issue #9738](https://github.com/bytedance/deer-flow/issues/9738)、[PR #9740](https://github.com/bytedance/deer-flow/pull/9740)，北京时间 2026-12-25 06:46 合并至 [60b7852](https://github.com/bytedance/deer-flow/commit/60b78525b50067bb487eea7f1b8be258e4980c8a)。基线 6472fc7。[完整案例](../../case-studies/persisted-tool-results-lost-on-followup.md)。
 
 ## 实验索引
 
@@ -59,6 +61,13 @@
 没有解决审批等待丢失、外部副作用不确定或已损坏的历史。若框架改变新输入合并语义、出现结果重复，或工具输出不再位于末尾，应先重跑 [对照实验](experiments/gateway/README.md)，再决定是否移除或替换这段逻辑。
 
 ## 最终补丁与验证
+
+| 版本 | 用途 | 证据和边界 |
+|---|---|---|
+| `6472fc7` | 原版复现 | [关闭审批、脚本模型、重启后的普通追问](experiments/gateway/README.md) |
+| `6a6d0da` | 首版 | [仍遗漏图片状态和字典回执](#首版遗漏的反例) |
+| `14e0a04` | 修正两个遗漏 | [定向测试](experiments/review/README.md) 1186 通过、87 跳过，未完成全量后端测试 |
+| `60b7852` | 合并提交 | 下文链接实现。定向结果来自 `14e0a04`，不能算作合并后重跑 |
 
 - 首版 [6a6d0da](https://github.com/huwuhu6/deer-flow/commit/6a6d0da9c27d75dd954dfaf870acc0b1d3c19a2c)：复用回滚快照，筛选末批真实 ToolMessage，缺失 C 仍走旧占位。
 - [Codex 的 P1](https://github.com/bytedance/deer-flow/pull/9740#discussion_r5046041516) 指出图片回执恢复了，viewed_images 却丢失。[维护者的 P2](https://github.com/bytedance/deer-flow/pull/9740#discussion_r5046407304) 发现 Full 下字典回执本身就没被识别。两处一起修于 [14e0a04](https://github.com/huwuhu6/deer-flow/commit/14e0a04c407983d906e820b9015127eeaccfe2df)。这里的 P1/P2 与审批看板编号无关。

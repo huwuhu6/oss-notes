@@ -273,7 +273,9 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 
 ## T3 审批前排队
 
-288f311 普通 Web 线程中，审批前排队的文字不会随批准自动执行，拒绝也一样。[三组对照](experiments/single-tool/README.md#t3-排队消息对照)证伪了消息丢失，原文仍在，手动重试可送达。未覆盖附件、托管 Worker 和重启。
+**普通网页会话中，审批前排队的文字仍在，需手动重试。** 在 `288f311`（Linux、Python 3.12.16、Full、SQLite）上，批准和拒绝都不会自动续发。手动重试可以送达。未覆盖附件、托管 Worker 或重启。
+
+[三组对照与命令](experiments/single-tool/README.md#t3-排队消息对照) · [脚本](experiments/single-tool/queue_probe.py) · [原始结果](experiments/single-tool/queue-288f311.jsonl)
 
 1. [Worker 收尾](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/runtime/runs/worker.py#L2364-L2369)遇到 waiting_for_input 调用 [pause](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/runtime/runs/inputs.py#L128-L135)，原队列从 pending 转为 not_applied。
 2. [Gateway](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/services.py#L3375-L3379)只传当前 Run。[派发函数](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/run_inputs.py#L277-L291)只处理成功且无停止原因的 Run 中仍 pending 的 queue。单改 pause 无法跨 Run 接手。
@@ -282,7 +284,9 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 
 ## P9 编辑参数与执行证据
 
-**审批行能说明用户改了什么，不能说明改后的内容是否写入。即使正常成功，模型也可能只看到原提议和 OK。** [复现与原始结果](experiments/single-tool/README.md#p9-编辑参数与模型输入)
+**先区分三个问题。** 模型是否得知审批改动，见 [#10013 合并结论](#p9-合并复盘)。批准值被工具改写、历史详情读取失败，见 [#10083 跟进](#p9-合并后反馈)。同一操作是否应重复计入进展，见 [P14](#p14-审批编辑后的-goal-进度判重)。
+
+**早期复现。** 审批行能说明用户改了什么，不能说明改后的内容是否写入。即使正常成功，模型也可能只看到原提议和 OK。 [复现与原始结果](experiments/single-tool/README.md#p9-编辑参数与模型输入)
 
 | ecea155，Full 和 Delta | 工具入口 | 文件 | 审批行 | 模型收到的调用参数与结果 |
 |---|---|---|---|---|
@@ -339,7 +343,7 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 
 ### P9 独立参数摘要
 
-**优先验证只给 Goal 补充审批后的参数摘要，复用现有成功判断和输出回执。** [317f7af 实验补丁与验证](experiments/single-tool/README.md#p9-分开记录参数和输出)。Full 和 Delta 都能写完四个不同文件，连续读同一个文件时第二、三次读取不再刷新进度。关闭文件引用解析后也能写完四个。
+**早期判重设想，后续见 [P14](#p14-审批编辑后的-goal-进度判重)。** 当时只给 Goal 补充审批后的参数摘要，复用现有成功判断和输出回执。 [317f7af 实验补丁与验证](experiments/single-tool/README.md#p9-分开记录参数和输出)。Full 和 Delta 都能写完四个不同文件，连续读同一个文件时第二、三次读取不再刷新进度。关闭文件引用解析后也能写完四个。
 
 | 同一输入 | 上轮存两个操作标识 | 本轮分开记录参数与输出 |
 |---|---|---|
@@ -406,7 +410,7 @@ Full 和 Delta 的结果相同。实验中的统一更新只测调用改写，�
 
 ## P9 设计定稿
 
-模型提议写 A，用户批准写 B，工具返回 OK。保留 AssistantMessage 中的 A 和 ToolMessage 原文 OK。审批中间件知道用户改了什么，在本次调用返回时把必要信息放在对应 ToolMessage 的 additional_kwargs 中。应用端不改写历史调用，不重新查询审批表，不需要在恢复时统一改写整批消息。
+**历史设计，最终范围见[合并复盘](#p9-合并复盘)。** 模型提议写 A，用户批准写 B，工具返回 OK。保留 AssistantMessage 中的 A 和 ToolMessage 原文 OK。审批中间件知道用户改了什么，在本次调用返回时把必要信息放在对应 ToolMessage 的 additional_kwargs 中。应用端不改写历史调用，不重新查询审批表，不需要在恢复时统一改写整批消息。
 
 同一处识别编辑，两种信息分开保存。Goal 需要比较操作是否相同，参数摘要足够。模型需要知道下一步该读哪个文件，摘要无法还原 B。反过来，展示用的短提示可能省略正文，拿它算操作会把内容不同的两次写入合并。两者不能互相替代。
 
@@ -471,7 +475,7 @@ PR 2 合入前应在真实 Gateway 上用正式实现复跑上述场景，加上
 
 ## P9 合并版审查
 
-[完整候选补丁](experiments/single-tool/review-801ae95.patch) · [验证记录](experiments/single-tool/README.md#p9-合并版审查) · [六组 Gateway 结果](experiments/single-tool/review-801ae95.jsonl)
+**801ae95 上的首轮组合候选，未按此范围合并。** [完整候选补丁](experiments/single-tool/review-801ae95.patch) · [验证记录](experiments/single-tool/README.md#p9-合并版审查) · [六组 Gateway 结果](experiments/single-tool/review-801ae95.jsonl)
 
 **先看一条消息。** 模型提议写 A，审批人改为 B，工具返回 OK。保存的调用仍是 A，结果正文仍是 OK。给模型的工具结果增加一条 reviewer_edit 说明，告诉它审批人修改了参数，批准路径为 B。只有审批信息参与提示，执行状态沿用原回执。Goal 评估器在截断结果前展示同一句话。用于判断进展的成功操作按 B 和未加提示的结果计算。
 
@@ -487,7 +491,7 @@ PR 2 合入前应在真实 Gateway 上用正式实现复跑上述场景，加上
 
 ## P9 二轮审查
 
-[完整补丁 v2](experiments/single-tool/review-v2-801ae95.patch) 保留原提议和工具原文。模型和 Goal Evaluator 会明确看到原调用只是提议、审批人在提交前改过参数。工具结果协议解释了 reviewer_edit，提醒模型不要仅因审批修改就重发原调用。工具失败后仍可根据失败原因决定下一步。
+**801ae95 上的第二版候选。** [完整补丁 v2](experiments/single-tool/review-v2-801ae95.patch) 保留原提议和工具原文。模型和 Goal Evaluator 会明确看到原调用只是提议、审批人在提交前改过参数。工具结果协议解释了 reviewer_edit，提醒模型不要仅因审批修改就重发原调用。工具失败后仍可根据失败原因决定下一步。
 
 ### 审批顺序由谁修
 
@@ -507,7 +511,7 @@ PR 2 合入前应在真实 Gateway 上用正式实现复跑上述场景，加上
 
 ## P9 通用参数变更
 
-[第三版补丁](experiments/single-tool/review-v3-801ae95.patch) 取消文件工具身份、模块加载状态和工作区路径特判。保留原始调用、工具结果和第二版的 Goal、回执、旧写入省略处理。[#9317](https://github.com/bytedance/deer-flow/pull/9317) 复核时仍开放且包含顺序调整，本版未改插入顺序。
+**801ae95 上的第三版候选。** [第三版补丁](experiments/single-tool/review-v3-801ae95.patch) 取消文件工具身份、模块加载状态和工作区路径特判。保留原始调用、工具结果和第二版的 Goal、回执、旧写入省略处理。[#9317](https://github.com/bytedance/deer-flow/pull/9317) 复核时仍开放且包含顺序调整，本版未改插入顺序。
 
 以模拟邮件为例，模型先提议发给 a@example.org，审批人改收件人，工具返回 OK。原提议留在 AIMessage。模型请求副本和 Goal 评估证据共用同一段通知。
 
@@ -538,7 +542,7 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ## P9 自审修复
 
-[第四版](experiments/single-tool/review-v4-dda5a2c.patch)在上游 [dda5a2c](https://github.com/bytedance/deer-flow/commit/dda5a2c9a4d8e3df9f846a38ac18eb3563697e02) 验证。与 v3 相比，[自审增量](experiments/single-tool/review-v3-to-v4.patch)仅修改审批中间件与对应测试。五个新增用例在 v3 失败，修复后通过。
+**dda5a2c 上的第四版候选，后续拆分。** [第四版](experiments/single-tool/review-v4-dda5a2c.patch)在上游 [dda5a2c](https://github.com/bytedance/deer-flow/commit/dda5a2c9a4d8e3df9f846a38ac18eb3563697e02) 验证。与 v3 相比，[自审增量](experiments/single-tool/review-v3-to-v4.patch)仅修改审批中间件与对应测试。五个新增用例在 v3 失败，修复后通过。
 
 - **字典结果**。审批写回按工具角色和调用 ID 识别 Command 中的原始字典，保留其他消息、状态与已有元数据。兼容 role 和 type。重新运行预约图后，工具执行 B，主模型与评估端都能看到 B，Goal 与直接调用 B 一致。
 - **无名错误**。只有调用 ID 匹配且确有编辑时才补齐缺失名称。已有冲突名称不覆盖。拦截器拒绝时实际工具调用次数为零，两端可见审批改动，原拒绝文本保留，Goal 不计成功。
@@ -556,7 +560,7 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ## P9 审批编辑可见性提交前验证
 
-当前[独立补丁](experiments/single-tool/visibility-eb72216.patch)基于 [eb72216](https://github.com/bytedance/deer-flow/commit/eb72216472fd4331d278995efaff8acc977d22c9)。保留原始提议和原始结果，按本次调用 ID 关联审批改动，供模型请求和 Goal 评估读取。已移出 v4 的 Goal 判重和旧写入省略逻辑。上游 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 已覆盖回执顺序，单独验证其 0a80923 对应变更与本补丁共存，审批和扩展排序测试 174 项通过。
+拆分后的[独立候选补丁](experiments/single-tool/visibility-eb72216.patch)基于 [eb72216](https://github.com/bytedance/deer-flow/commit/eb72216472fd4331d278995efaff8acc977d22c9)。保留原始提议和原始结果，按本次调用 ID 关联审批改动，供模型请求和 Goal 评估读取。已移出 v4 的 Goal 判重和旧写入省略逻辑。上游 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 已覆盖回执顺序，单独验证其 0a80923 对应变更与本补丁共存，审批和扩展排序测试 174 项通过。
 
 模型提议给 A 发邮件，审批改成 B，模拟工具只返回成功或临时失败。首次提议固定，真实模型只回答下一轮。百炼 DeepSeek V4.1 Flash 关闭思考，在 dda5a2c 原版和独立可见性补丁上各运行成功、失败各五次。原版 0/10 正确报告 B，修复后 10/10，两组都能判断发送成败。修复后五次主动提议另发给 A，两组均未调用工具重发，不能推断重试率变化。本次在 eb72216 上重新生成的四份请求与实验输入逐字节一致。
 
@@ -593,7 +597,16 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ## P9 合并复盘
 
+**#10013 让下一轮模型和目标评估器知道审批人改过参数。** 例如把收件人 A 改成 B，工具只返回 OK，后续请求仍能看到审批改动。详情可能因长度或脱敏省略。通知不能证明工具成功，也不能保证保存的值不会再变。后两项反馈另见 [#10083](#p9-合并后反馈)。
+
 北京时间 2026-12-30 00:10，WillemJiang [批准](https://github.com/bytedance/deer-flow/pull/10013#pullrequestreview-6547698540)后，[#10013](https://github.com/bytedance/deer-flow/pull/10013) 合入 main，[#10012](https://github.com/bytedance/deer-flow/issues/10012) 随后关闭。[6c59fab](https://github.com/bytedance/deer-flow/commit/6c59fabc4ee481c6734c52af32bd549550efbe24) 与最终 PR 的补丁一致，涉及 6 个生产文件和 4 个测试文件。下述实验在各节标明的版本上运行，合并后只核对差异。
+
+| 版本 | 用途 | 能据此判断什么 |
+|---|---|---|
+| `801ae95` 上的前三版、`dda5a2c` 上的第四版 | [拆分前的候选](#p9-自审修复) | 包含判重等其他改动，不能当作最终合并范围 |
+| `eb72216` 上的独立补丁 → `95022ed` | [提交时的实现](#p9-提交记录) | 两者补丁相同。内置工具写入对照用后者 |
+| `17c49c5` | [重开会话后隐藏旧详情](#p9-脱敏后的响应链) | 检查发出的请求内容，没有线上模型调用 |
+| `6c59fab` | 合并结果 | 比对最终补丁，未在此提交重跑上述实验 |
 
 审批把 A 改成 B，工具按 B 执行却只返回 OK。保留原提议能解释模型当时想做什么，保留原输出能核对工具实际报告了什么。两者都没有告诉下一轮 B 是谁。最终方案把有限的结构化变更附在同一调用的工具结果上，在构造模型请求和 Goal 评估输入时才生成通知。Gateway 过滤客户端伪造字段，公开 REST 和 SSE 输出不透传内部记录。
 
@@ -603,7 +616,16 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ## P9 合并后反馈
 
-北京时间 2026-12-30 08:05，[WillemJiang 追加审查](https://github.com/bytedance/deer-flow/pull/10013#pullrequestreview-6553230160)。他在 PR 头 4931a670a 复现两条 P2 问题，并确认当时 main 仍有相关代码。本次交接只静态核对了写入和读取入口，以下均为维护者报告，未独立复现。
+**两条反馈已独立复现，后续分支已通过针对这两条反馈的测试。** 2026-12-30 核对 [#10083](https://github.com/bytedance/deer-flow/pull/10083) 时，最新提交为 `077bdb5b8`，尚未合并。下表区分上游原版和后续分支。复用前先查 PR 最新状态。
+
+| 版本 | 观测或修复 | 验证范围 |
+|---|---|---|
+| `4931a670a` | 维护者在原 PR 复现下列两项 | 当时交接只核对代码 |
+| `5ee0453` | 合入 #10013 后的上游原版，独立复现两项及列表增长超限 | [复现步骤与候选对照](experiments/single-tool/README.md#p9-合并后独立复现) |
+| `2d51350f8` | 保存审批时的值，读取时检查历史详情 | Windows 六个测试文件 463 项通过、3 项跳过。非列表详情仍可能让提示消失 |
+| `077bdb5b8` | 补上非列表详情处理 | 同六个文件 465 项通过、3 项跳过。更大范围测试遇到原版也有的飞书权限失败，原因未定 |
+
+北京时间 2026-12-30 08:05，[WillemJiang 追加审查](https://github.com/bytedance/deer-flow/pull/10013#pullrequestreview-6553230160)。评论中的 P2 表示审查优先级，与看板任务 P2 无关。
 
 1. [批准值被工具原地修改](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5092629178)。同步和异步中，审批把 `payload.items` 从 `["A"]` 改为 `["B"]`，工具收到 B 后清空列表，检查点、下一轮模型和评估器均显示 `[]`。写入时通过预算检查的对象仍可能被修改。维护者报告执行前深拷贝已接受的条目可保留 B。清空已复现，后续增长突破预算是风险推断。
 2. [历史详情未在读取时校验和限长](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5092629185)。SQLite 重开后，含 `bytes` 的变更让两处消费者在 JSON 序列化时报 TypeError，基线能处理同一检查点。另一个 5,000 字符的值越过写入端 1,024 字节预算，到达两处输入。维护者建议读取时验证条目和预算，异常时仍提示发生过编辑并省略详情，让会话继续。
@@ -612,20 +634,22 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ### P9 独立复核与取舍
 
-2026-12-30，[main 5ee0453](https://github.com/bytedance/deer-flow/commit/5ee04537c66bdcddfeb24e49f38f6aaef71a02b6) 含 6c59fab，此后两个相关文件未改。检索 12 月 29 日起含 approval 的 Issue 和 PR，未见对应跟进。[独立复现与候选对照](experiments/single-tool/README.md#p9-合并后独立复现)证实两条反馈，另证实列表增长能突破写入上限。旧记录中的“未独立复现”只指交接当时。
+2026-12-30，[main 5ee0453](https://github.com/bytedance/deer-flow/commit/5ee04537c66bdcddfeb24e49f38f6aaef71a02b6) 含 6c59fab，此后两个相关文件未改。[独立复现与候选对照](experiments/single-tool/README.md#p9-合并后独立复现)证实两条反馈，另证实列表增长能突破写入上限。
 
 - [写入](https://github.com/bytedance/deer-flow/blob/5ee04537c66bdcddfeb24e49f38f6aaef71a02b6/backend/packages/harness/deerflow/approvals/middleware.py#L71-L99)直接保留 after[key]。第 346 行生成记录后同一对象继续交给工具，等工具返回才附到结果。只复制最外层字典仍共享列表。建议在调用前仅对已选中的 changes 做一次深拷贝，保留键顺序，跳过已省略的大值。实验用 JSON 往返独立验证复制时机，正式版可避免重复编码。代价是复制最多 1024 字节 JSON 所描述的内容。工具参数、原提议、执行状态、P14 判重与 P15 结果入口保持原义。
 - [读取](https://github.com/bytedance/deer-flow/blob/5ee04537c66bdcddfeb24e49f38f6aaef71a02b6/backend/packages/harness/deerflow/agents/middlewares/tool_result_meta.py#L56-L67)只检查外层。在两处共用的 approval_notice 校验非空字符串数组路径和互斥的 value、removed=true、omitted=true，允许 null 值。按紧凑 JSON 的 UTF-8 字节数限制整个 changes，复用编码结果展示。开启脱敏就跳过详情。已知编辑的详情异常或超限时整组省略并提示，代价是混合记录中的合法项也不可见，避免把部分变更误当全部。无标记仍无通知。单修读取救不回已被清空的合法列表，单修写入救不了旧记录。
-- 正式实现还需复核错误结果、深嵌套、异常外层、无关元数据、合法空详情、两端脱敏开关及旧响应 ID。实验限定展示长度，未限制编码瞬时内存。沿用[响应链对照](#p9-脱敏后的响应链)，检查隐藏详情时远端是否仍可复用旧内容。
+- 候选阶段列出的复核项包括错误结果、深嵌套、异常外层、无关元数据、合法空详情、两端脱敏开关及旧响应 ID。实验限定展示长度，未限制编码瞬时内存。沿用[响应链对照](#p9-脱敏后的响应链)，检查隐藏详情时远端是否仍可复用旧内容。
 - 交接保留的线索仅供复查。旧会话观察到部分原生 Gemini 同名并行结果逆序时缺调用 ID，未证明错配。列表结果只改状态时 Anthropic 有 is_error 差异，其他多数所测载荷相同。未覆盖 Ollama，缺逐适配器脚本与原始载荷，不能作为回归结论。[邮件输入](experiments/single-tool/README.md#p9-离线邮件输入)可重新生成。
 
 ### P9 合并后修复与复测
 
 [已回复维护者](https://github.com/bytedance/deer-flow/pull/10013#issuecomment-8207185419)。基于 5ee04537c，本地分支 fix/approval-edit-snapshot-and-replay 的 2d51350f8 在通过大小检查后深拷贝每个入选项。读取时同时生成通知和是否隐藏了已存详情的标记，让模型请求仅在需要时清除旧响应 ID。未改变无效外层记录的识别规则。
 
-Windows Python 3.12.1，原版同步与异步列表清空、SQLite 重开后二进制、超长中文、错误路径共五例失败，四组脱敏对照通过。修复后这九例和 1024/1025 字节边界均通过。backend/tests 下 test_tool_approval、test_tool_result_meta、test_tool_error_handling_middleware、test_goal_runtime、test_goal_continuation_pii、test_serialization 六个文件合计 463 项通过，3 项 POSIX 命令测试跳过。Ruff 检查和格式通过。用[既有探针](experiments/single-tool/README.md#p9-合并后独立复现)直接运行正式代码，16 组观测与候选一致。两次 Windows 阻塞 I/O 检查各 564 项通过、7 项跳过。更大范围的后端测试在飞书挂载目录权限用例停止（test_aio_sandbox_provider.py:621，PowerShell Get-Acl 失败）。同机同一 Python 3.12.1 环境，分别核对源码导入路径，单跑 tests/test_aio_sandbox_provider.py::test_get_lark_cli_runtime_mounts_uses_user_auth_dirs。上游原版 5ee04537c 和修复版 077bdb5b8 均在 tests/_windows_acl_helpers.py:63 调用 PowerShell 时退出码为 1。该失败在 P9 修改前已存在，具体原因未定位。
+**Windows Python 3.12.1，首轮对照。** 原版同步与异步列表清空、SQLite 重开后二进制、超长中文、错误路径共五例失败，四组脱敏对照通过。修复后这九例和 1024/1025 字节边界均通过。backend/tests 下 test_tool_approval、test_tool_result_meta、test_tool_error_handling_middleware、test_goal_runtime、test_goal_continuation_pii、test_serialization 六个文件的结果见上表，跳过的三项涉及 POSIX 命令。Ruff 检查和格式通过。用[既有探针](experiments/single-tool/README.md#p9-合并后独立复现)直接运行正式代码，16 组观测与候选一致。两次 Windows 阻塞 I/O 检查各 564 项通过、7 项跳过。
 
-本地 077bdb5b8 补充处理 changes 存在、类型不是列表而 omitted 为布尔值的记录。SQLite 重开后，普通字符串和空字符串在 2d51350f8 让通知消失，现保留编辑提示并省略详情，不沿用旧响应 ID。未改变缺少标记的处理。上述六个文件重跑 465 项通过，3 项跳过，Ruff 通过。重复路径冲突和嵌套数字键与字符串键重名仅在人工历史中观察到，用户决定暂缓。
+**全套测试的限制。** 更大范围的后端测试在飞书挂载目录权限用例停止（test_aio_sandbox_provider.py:621，PowerShell Get-Acl 失败）。同机同一 Python 3.12.1 环境，分别核对源码导入路径，单跑 tests/test_aio_sandbox_provider.py::test_get_lark_cli_runtime_mounts_uses_user_auth_dirs。上游原版 5ee04537c 和修复版 077bdb5b8 均在 tests/_windows_acl_helpers.py:63 调用 PowerShell 时退出码为 1。该失败在 P9 修改前已存在，具体原因未定位。
+
+**后续提交 `077bdb5b8`。** 补充处理 changes 存在、类型不是列表而 omitted 为布尔值的记录。SQLite 重开后，普通字符串和空字符串在 2d51350f8 让通知消失，现保留编辑提示并省略详情，不沿用旧响应 ID。未改变缺少标记的处理。六文件重跑结果见本节表格，Ruff 通过。重复路径冲突和嵌套数字键与字符串键重名仅在人工历史中观察到，用户决定暂缓。
 
 2026-12-30，[后续 PR #10083](https://github.com/bytedance/deer-flow/pull/10083) 已提交，头提交 [077bdb5b8](https://github.com/huwuhu6/deer-flow/commit/077bdb5b822c1d7749d65ba225e1cbedcbcad635)，关联 #10013 和已关闭的 #10012。已在原审查下分别回复[批准值快照](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5093771551)和[读取校验](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5093771913)。
 
