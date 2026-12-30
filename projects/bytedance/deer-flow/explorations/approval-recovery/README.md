@@ -80,6 +80,14 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 ## P2 历史授权记录
 
+**普通批准后再恢复拒绝，审批行的当前决定会改为拒绝。P1 的标记能说明曾获授权，但无法还原授权类型。** 以下对照均覆盖 Full 和 Delta。
+
+- [原版 48d4b7e](experiments/single-tool/recovery-48d4b7e.jsonl) 的普通批准组在写入后崩溃，恢复时拒绝。所查记录只留下拒绝，见[取证范围](#p2-恢复证据与边界)。
+- [P1 审查版 75d84ee](experiments/single-tool/scope-75d84ee.jsonl) 中，批准、编辑后参数不变、会话授权三种操作在拒绝后都留下 `reject` 和曾授权标记。
+- 结果归属与授权历史分开判断。288f311 和 75d84ee 的接口对照均把拒绝结果归给处理答复的 Run。尚无证据表明上游要求保留逐次授权，见[上游设计依据](#p2-上游设计依据)。
+
+### 早期取证的限制
+
 **50aa5d2 · P2**　测试夹具默认运行事件在内存，空表不能用于判断。改用 db 后，候选版两种模式的 after-repeat 在三次采样中分别有 6、8、23 条总事件，对应审批事件为空、为空、仅 reject。审批表同步观察到 approve、reject、reject。普通拒绝能读到 reject。同版本原版未跑，后续在 53d6666 补齐原版对照。
 
 ### P2 审批行与事件
@@ -158,9 +166,24 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 - 候选：区分普通拒绝与恢复清理，后者表达结果未知、可能生效、先核对且不自动重试；UNKNOWN 不是已确定的数据库枚举。授权快照不能原子提交外部效果；幂等键/外部回执须实际验证。
 - 验收：普通拒绝、before、after 三组；检查独立审计事件。这组 Gateway 记录没有重复写入，模拟模型不验证真实重试。[审批原理](../../knowledge/approval/lifecycle.md)。
 
+## P7 多工具审批恢复
+
+**已经保存的成功或拒绝结果在恢复后仍保留。** 两个工具都获批时，A 的成功已保存，B 写入后崩溃，恢复时只有 B 的结果未知。若 B 的拒绝已经保存，恢复后仍是拒绝。
+
+[双工具脚本](experiments/approval-controls/mixed.py)使用 Gateway、SQLite 和模拟模型，Full、Delta 各测四种场景。[53d6666 加 P1 第二版候选](experiments/approval-controls/mixed-53d6666.jsonl)和 [P1 提交 bb1187a](experiments/approval-controls/mixed-bb1187a.jsonl) 各通过 8 组。[复测说明](experiments/approval-controls/README.md#p1-与-p7-双工具复测)中缺少同基线无补丁对照，不能归功于补丁，也不能推断任意并发顺序下都成立。
+
+## P8 会话授权恢复
+
+**重启后仍能列出会话授权，能否用它直接执行下一次调用尚未验证。** 两组 Full、Delta 实验的撤销顺序不同，不能用来判断版本变化。
+
+- [48d4b7e](experiments/single-tool/recovery-48d4b7e.jsonl) 先撤销再拒绝。有效授权消失，审批行仍为 `revoked`，见[恢复证据](#p2-恢复证据与边界)。
+- [75d84ee](experiments/single-tool/scope-75d84ee.jsonl) 未先撤销。`approve_thread` 组在重启后、拒绝后、追问后的授权可见性依次为有、无、无。见[实验步骤](experiments/single-tool/README.md#p2-授权类型与-run-归属)。
+
+要判断授权能否复用，需在拒绝前分别用相同和不同参数调用工具，检查是否再次要求审批及工具实际进入次数。
+
 ## P10 审批就绪
 
-**同一个审批 ID 在重读后仍可见，不能据此判断能否批准。** [六组对照](experiments/crash-matrix/README.md#p10-就绪窗口)在原 Run 写入 waiting_for_input 前暂停。此时线程已 interrupted，工具 C 未执行。
+**同一个审批 ID 在重读后仍可见，不能据此判断能否批准。** `a908bea` 的[六组对照](experiments/crash-matrix/README.md#p10-就绪窗口)在原 Run 写入 waiting_for_input 前暂停。此时线程已 interrupted，工具 C 未执行。
 
 - live 放行后原批准成功，C 仅写一次。提前提交的 409 未提取到结构化错误码。上游 [#9828](https://github.com/bytedance/deer-flow/pull/9828) 还指出 Run 接口可先于持久化显示等待，测试需等 join 结束再核实状态。本文没有注入这一更晚的窗口。
 - early 在用户决定前退出。重启后原 Run 为 error/orphan_recovered，新消息被 approval_pending 拦住。Full 流式批准报 no_pending_approval，重读同一 ID，普通批准仍冲突。全拒绝后追问成功，C 写入零字节。[#9421](https://github.com/bytedance/deer-flow/pull/9421) 已合并，修正测试关闭客户端的时机，记录的是取消后 interrupted，与本次进程退出有别。
@@ -169,7 +192,7 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 **页面条件。** [请求提取](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L210-L242)可从线程中断直接构造卡片，[普通审批按钮](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/components/workspace/messages/message-list.tsx#L1952-L1958)受 [isLoading](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L4339-L4343) 限制。持续连接时可能已挡住提前点击。
 
-**重启后网页实测。** [普通聊天页](experiments/crash-matrix/p10-web-a908bea.txt)两次点击全部批准，中间整页刷新。两次均提交原 request_id 并收到 409。弹窗称审批已不再挂起，建议重新加载，卡片同时建议检查决定后重试。全部拒绝并结束返回 200，Run 成功，再刷新卡片数为零。[错误映射](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L2194-L2202)和[卡片通用失败提示](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/components/workspace/messages/human-input-card.tsx#L703-L719)来源不同。测试没有模拟用户在崩溃前抢点。
+**重启后网页实测（a908bea，Full，early）。** [普通聊天页](experiments/crash-matrix/p10-web-a908bea.txt)两次点击全部批准，中间整页刷新。两次均提交原 request_id 并收到 409。弹窗称审批已不再挂起，建议重新加载，卡片同时建议检查决定后重试。全部拒绝并结束返回 200，Run 成功，再刷新卡片数为零。[错误映射](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L2194-L2202)和[卡片通用失败提示](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/components/workspace/messages/human-input-card.tsx#L703-L719)来源不同。测试没有模拟用户在崩溃前抢点。
 
 **建议范围。** 值得先验证前端提示修正。对 no_pending_approval 先刷新审批数据，只有同一请求仍可见且允许全拒绝时，说明本次无法批准、可放弃本批操作。避免同时显示通用重试提示，不自动拒绝或执行。对照其他标签页已答复、请求已换、刷新失败、普通网络失败和 live 子代理。不能根据 409 断言工具从未执行。[#9502](https://github.com/bytedance/deer-flow/pull/9502)处理协调 Worker 的旧快照，本例普通线程刷新后服务端仍返回审批。对比 da4424c 与 a908bea，改动集中在 GitHub 注册和 Agent 存储，未在新提交重跑。
 
@@ -181,6 +204,10 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 优先让服务端明确同批能否提交，前端沿用[读取顺序保护](https://github.com/bytedance/deer-flow/blob/a908bea1cd9c126c7261d0fcff34d3fa4cbfc1bb/frontend/src/core/threads/hooks.ts#L4232-L4280)。正常收尾期间自动更新，就绪后允许用户决定。冲突后用新读核对线程及整批 tool_call_id → request_id。原批仍在不等于只能拒绝。只有服务端确认不能批准且允许全拒绝才收窄操作。无法确认时保留选择并提供重新检查，禁自动重放决定。恢复授权另需证明首次暂停尚未消费，通过 P6 的写入前后反例。
 
 ## P3-P6-P10：审批阻塞
+
+**P3–P5 共用一次重启后的操作顺序。** P3 是重启后仍能看到暂停的工具 C，P4 是发新消息和批准都返回 409，P5 是全部拒绝后可以继续追问。解锁不能证明工具此前没执行。
+
+[64c63b1 接口矩阵](experiments/crash-matrix/matrix.csv)的 Full、Delta 均在 early、worker、consume、before、after 出现上述现象。进程仍在的 live 组等原 Run 收尾后就能批准。[6472fc7 复测](experiments/crash-matrix/recheck-6472fc7.jsonl)中，before 和 after 解锁时文件分别已写入 0 和 2 字节。[P10 网页实测](#p10-审批就绪)仅覆盖 a908bea 的 Full、early 重启场景，其他窗口的按钮和提示仍需验证。
 
 - live：延迟 R1 收尾，GET 可见 C，立即批准 409，收尾后成功。仅接口证据，UI 未测。
 - early：同窗口退出，用户尚未决定；重启 R1 error，残留 C，新消息与首次批准均 409。
@@ -249,13 +276,13 @@ python verify.py "$lab/next.jsonl"
 
 ## 其他边界
 
-P7 已验证两项混合审批和双批准后部分写入，见[双工具实验](experiments/approval-controls/README.md#p1-与-p7-双工具复测)。P8 撤销和 P9 编辑见 [P2 对照](#p2-恢复证据与边界)。T3 见[排队对照](#t3-审批前排队)，T4 见[并发审批](#t4-并发审批)。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
+多工具部分完成见 [P7](#p7-多工具审批恢复)，会话授权撤销见 [P8](#p8-会话授权恢复)，P9 编辑的早期实验见 [P2 对照](#p2-恢复证据与边界)。T3 见[排队对照](#t3-审批前排队)，T4 见[并发审批](#t4-并发审批)。P11 在无审批时仍复现，下一快照提交后消失，已独立修复：[专题](../pending-tool-results/README.md)。不能用进程崩溃实验推断模型截断行为。
 
 ## 源码与证据定位
 
 - [上游基线 6472fc7](https://github.com/bytedance/deer-flow/tree/6472fc7ce1ae18e720fa5574d8a477570821ec69) · [审批中间件](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/packages/harness/deerflow/approvals/middleware.py#L209-L265) · [Gateway 查找暂停](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/hitl_approval.py#L171-L218) · [消费等待与拒绝例外](https://github.com/bytedance/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3521-L3554)
 - 先读 [matrix.csv](experiments/crash-matrix/matrix.csv)，按 full-before、full-after、full-consume 等键查 [results.json](experiments/crash-matrix/results.json)。C 列过滤 allow，writes 列只截取相关任务。[复测](experiments/crash-matrix/recheck-6472fc7.jsonl)。
-- 历史矩阵 64c63b1 共 30 组，各组一次有效记录；6472fc7 复测 12 组。强制终止与延时用于命中窗口，不代表生产故障率。未实测 UI、PostgreSQL、多机、真实供应商或子 Agent 审批恢复。
+- 历史矩阵 64c63b1 共 30 组，各组一次有效记录；6472fc7 复测 12 组。强制终止与延时用于命中窗口，不代表生产故障率。这两轮未实测 UI、PostgreSQL、多机、真实供应商或子 Agent 审批恢复。
 
 以下路径相对于 [6472fc7 的 backend](https://github.com/bytedance/deer-flow/tree/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend)，harness 指 packages/harness/deerflow。
 
@@ -532,7 +559,10 @@ PR 2 合入前应在真实 Gateway 上用正式实现复跑上述场景，加上
 
 ## P12 审批信息的脱敏边界
 
-独立待探索。P9 v3 在审批时沿用已有脱敏开关，开启时不保存变更详情，关闭时短值可能出现在 ToolMessage 元数据、检查点、模型和 Goal Evaluator 请求中。关闭时的写入会超出 v2 的文件路径范围。之后开启开关不会自动清除旧元数据。本轮仅测审批时的开关分支，未验证切换配置重放。
+**尚未确认上游缺陷。已测的是审批时是否保存详情，以及重开会话后如何发送请求。** 这两项都不能证明旧数据已清除。
+
+- [P9 v3 候选（基于 801ae95）](experiments/single-tool/review-v3.md)开启脱敏时不保存变更详情，关闭时短值可能进入工具消息元数据、检查点、模型和 Goal Evaluator 请求。之后打开开关不会自动清除旧元数据。
+- [17c49c5 修复](#p9-脱敏后的响应链)已随 P9 合入 6c59fab。重开会话时若需隐藏已保存的详情，会清除请求中的 `previous_response_id`。四组离线请求检查通过，未验证供应商端的历史数据。
 
 后续先明确用户编辑的工具参数允许进入哪些上下文，再分别检查现有 PII 中间件、评估输入和历史重放。用合成值对比原提议、编辑值和工具输出，区分原有行为与 P9 引入的差异。未确认上游缺陷，未发 Issue。
 
@@ -565,7 +595,9 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ## P13 审批变更在摘要中的保留
 
-从 P9 拆出，尚未改摘要模块。Full 和 Delta 都复现：相同提议 A 分别改成 B、C，工具都返回 OK，原消息被移出保留窗口后，两份摘要源文本相同。下一步应核查摘要输入、来源变更检测和压缩后历史，验证不同批准值是否仍可区分。按 P12 的可见范围处理，不能把未展示的值重新带入摘要。见[审查报告](experiments/single-tool/review-v3.md)与[复测数据](experiments/single-tool/review-v4-dda5a2c.jsonl)。
+**两次批准的值不同，送去生成摘要的文本却相同。** [P9 v3 候选（基于 801ae95）](experiments/single-tool/review-v3.md)与 [v4 候选 dda5a2c 复测](experiments/single-tool/review-v4-dda5a2c.jsonl)对比同一提议 A 分别改为 B 和 C 的情况。工具都返回 OK，原消息移出保留窗口后，Full 和 Delta 的摘要输入都无法区分这两次编辑。
+
+这里只比较候选版的输入，未验证最终摘要或合并版表现。尚未改摘要模块。下一步检查来源变更检测和压缩后的历史，按 [P12](#p12-审批信息的脱敏边界) 的可见范围核对批准值，避免重新带入隐藏详情。
 
 ## P9 审批编辑可见性提交前验证
 

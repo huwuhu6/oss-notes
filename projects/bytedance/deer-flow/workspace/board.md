@@ -7,11 +7,11 @@
 | 编号 | 问题 | 状态 | 负责会话 | 当前进展 | 下一步 | 资料入口 |
 |---|---|---|---|---|---|---|
 | P1 | 已写文件却报告未执行 | 已结束 | — | [#9821](https://github.com/bytedance/deer-flow/issues/9821) 已关闭，[PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 已合并。恢复拒绝时保留执行结果未知的提示，覆盖委派摘要 | — | [修复与验证](../explorations/approval-recovery/README.md#p1-p2执行结果未知) |
-| P2 | Reject 覆盖 Approve | 研究中 | 原会话保留 | 288f311 与 75d84ee 均按处理拒绝的 Run 展示结果。P1 留下授权标记，原授权类型仍无法区分 | 建议暂缓实现，先确认逐次审计需求或可见影响 | [上游依据](../explorations/approval-recovery/README.md#p2-上游设计依据) |
-| P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | — | 新消息和批准均 409，全拒绝后可追问。UI 未测 | 浏览器刷新后验证按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
+| P2 | Reject 覆盖 Approve | 研究中 | 原会话保留 | 288f311 与 75d84ee 均按处理拒绝的 Run 展示结果。P1 留下授权标记，原授权类型仍无法区分 | 建议暂缓实现，先确认逐次审计需求或可见影响 | [授权记录](../explorations/approval-recovery/README.md#p2-历史授权记录) |
+| P3–P5 | 残留暂停、双 409、拒绝解锁 | 待推进 | — | 新消息和批准均 409，全拒绝后可追问。P10 已测 Full 的 early 重启页面 | 补测 consume 等窗口刷新后的按钮及提示 | [阻塞](../explorations/approval-recovery/README.md#p3-p6-p10审批阻塞) |
 | P6 | 消费等待与图进度不同步 | 待推进 | `P6-bd1d4b387e40` | 6472fc7 上 admit 保留等待，consume 丢失等待。[#9834](https://github.com/bytedance/deer-flow/pull/9834) 已合并，普通会话仍待复核 | 在 288f311 复跑普通线程，比较消费前后及写入前后的持久化证据 | [下一步](../explorations/approval-recovery/README.md#p6-最小对照) |
-| P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/experiments/approval-controls/README.md#p1-与-p7-双工具复测) |
-| P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [同参对照](../explorations/approval-recovery/experiments/single-tool/README.md#p2-授权类型与-run-归属) |
+| P7 | 多工具审批部分完成后崩溃 | 待推进 | — | P1 候选下 8 组双工具对照通过，已保存的成功或拒绝结果均保持 | 若独立追查，补无补丁同基线对照 | [对照](../explorations/approval-recovery/README.md#p7-多工具审批恢复) |
+| P8 | 会话授权跨异常恢复 | 待推进 | — | 48d4b7e 先撤销再拒绝保留 revoked。75d84ee 未撤销时重启仍列出授权，拒绝后消失 | 若独立推进，验证未拒绝时同参及变参的实际调用 | [会话授权](../explorations/approval-recovery/README.md#p8-会话授权恢复) |
 | P9 | 审批编辑对模型与 Goal Evaluator 的可见性 | 研究中 | P9-b259b22ea910 | [#10013](https://github.com/bytedance/deer-flow/pull/10013) 已合并（6c59fab），[#10012](https://github.com/bytedance/deer-flow/issues/10012) 已关闭。后续修复 [#10083](https://github.com/bytedance/deer-flow/pull/10083) 已提交，两条行内评论均已回复 | 核对 #10083 的自动检查及维护者反馈 | [合并复盘](../explorations/approval-recovery/README.md#p9-合并复盘) · [复现与取舍](../explorations/approval-recovery/README.md#p9-合并后反馈) |
 | P10 | 审批提前可见 | 研究中 | `P10-acfec66f84c9` | a908bea 重启后网页两次批准均 409，刷新仍提示重试，全拒绝后卡片消失 | 验证服务端能否区分收尾中、可批准与只能拒绝，复用前端刷新顺序保护 | [网页证据与边界](../explorations/approval-recovery/README.md#p10-审批就绪) |
 | P11 | 普通追问丢失已持久化结果 | 已结束 | — | 修复合并 [#9740](https://github.com/bytedance/deer-flow/pull/9740)，含回执及同任务状态，2026-12-25 北京时间 | — | [独立专题](../explorations/pending-tool-results/README.md) |
