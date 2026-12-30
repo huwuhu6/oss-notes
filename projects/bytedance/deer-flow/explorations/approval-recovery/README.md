@@ -612,7 +612,9 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 [已回复维护者](https://github.com/bytedance/deer-flow/pull/10013#issuecomment-8207185419)。基于 5ee04537c，本地分支 fix/approval-edit-snapshot-and-replay 的 2d51350f8 在通过大小检查后深拷贝每个入选项。读取时同时生成通知和是否隐藏了已存详情的标记，让模型请求仅在需要时清除旧响应 ID。未改变无效外层记录的识别规则。用户要求先保留分支等本人审阅，未推送代码、创建 PR 或代勾人工声明。
 
-Windows Python 3.12.1，原版同步与异步列表清空、SQLite 重开后二进制、超长中文、错误路径共五例失败，四组脱敏对照通过。修复后这九例和 1024/1025 字节边界均通过。backend/tests 下 test_tool_approval、test_tool_result_meta、test_tool_error_handling_middleware、test_goal_runtime、test_goal_continuation_pii、test_serialization 六个文件合计 463 项通过，3 项 POSIX 命令测试跳过。Ruff 检查和格式通过。用[既有探针](experiments/single-tool/README.md#p9-合并后独立复现)直接运行正式代码，16 组观测与候选一致。更大范围测试结果待核对，不能据此推断全量通过。
+Windows Python 3.12.1，原版同步与异步列表清空、SQLite 重开后二进制、超长中文、错误路径共五例失败，四组脱敏对照通过。修复后这九例和 1024/1025 字节边界均通过。backend/tests 下 test_tool_approval、test_tool_result_meta、test_tool_error_handling_middleware、test_goal_runtime、test_goal_continuation_pii、test_serialization 六个文件合计 463 项通过，3 项 POSIX 命令测试跳过。Ruff 检查和格式通过。用[既有探针](experiments/single-tool/README.md#p9-合并后独立复现)直接运行正式代码，16 组观测与候选一致。两次 Windows 阻塞 I/O 检查各 564 项通过、7 项跳过。更大范围的后端测试在飞书挂载目录权限用例停止（test_aio_sandbox_provider.py:621，PowerShell Get-Acl 失败），单独重跑同样失败。
+
+本地 077bdb5b8 补充处理 changes 存在、类型不是列表而 omitted 为布尔值的记录。SQLite 重开后，普通字符串和空字符串在 2d51350f8 让通知消失，现保留编辑提示并省略详情，不沿用旧响应 ID。未改变缺少标记的处理。上述六个文件重跑 465 项通过，3 项跳过，Ruff 通过。重复路径冲突和嵌套数字键与字符串键重名仅在人工历史中观察到，用户决定暂缓。仍保留本地分支待审阅。
 
 ## P14 审批编辑后的 Goal 进度判重
 
