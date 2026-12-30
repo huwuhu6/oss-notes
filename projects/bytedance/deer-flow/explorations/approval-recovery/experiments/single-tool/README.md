@@ -504,6 +504,17 @@ uv run --no-sync --project backend python "$PROBES/visibility_recovery.py"
 
 [恢复脚本](visibility_recovery.py)沿用 #9740 的内存夹具，在 ToolNode 模拟 A 改为 B，跳过交互审批。每个[结果](visibility-recovery-eb72216.jsonl)的 before、followup、after 分别表示读取中断状态、追问输入和追问后状态。每一对布尔值表示标记存在、模型视图含变更。16 组通过，夹具仍输出 8 条 unknown node name tools in pending sends 日志。此实验覆盖已有结果，结果未落盘时的回放拒绝由 test_reject_replayed_approval_reports_uncertain_execution 对照。
 
+## P9 离线邮件输入
+
+补存历史[采集脚本](visibility_capture.py)。在 eb72216 的原版和只应用 [PR2 候选](visibility-eb72216.patch) 的两个独立检出中，沿用[可见性验证](#p9-单独验证审批变更可见性)的锁定环境和 PYTHONPATH。分别从仓库根目录执行对应一行。PROBES 指向实验副本，OUT 指向新的临时输出目录。脚本固定首轮调用，经过真实审批中断，模拟工具成功或失败，离线构造下一轮 Chat Completions 输入，不发邮件或请求模型。
+
+```bash
+uv run --no-sync --project backend python "$PROBES/visibility_capture.py" base "$OUT/base.json"
+uv run --no-sync --project backend python "$PROBES/visibility_capture.py" fixed "$OUT/fixed.json"
+```
+
+迁移时核对了现存输入文件，dda5a2c 实验输入与 eb72216 复核输入逐字节一致。原版 SHA-256 为 `6c5573789c6525d6ef8a383321d3ff6f8b2e89767c71664e0b878ac03507dc10`，候选版为 `a7e568a9d622fff3085c2c1dc1a8da284f68233f9d44ad9ae5abfbd69c61779f`。这是旧输入的校验值，未重跑采集。线上回答的[历史统计与限制](../../README.md#p9-审批编辑可见性提交前验证)另见专题。
+
 ## 审批编辑与内置工具实际写入
 
 [脚本](visibility_builtin.py)使用测试环境中的脚本模型触发审批，临时目录中的 FileAgentStore 和 LocalSandbox 实际执行写入。只替换路径和存储、沙箱的获取入口，不调用线上模型。分别在 bb78b6d65 和 95022ed 的仓库根目录运行，PROBES 为本实验目录的绝对路径。
