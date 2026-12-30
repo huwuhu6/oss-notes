@@ -190,9 +190,16 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 ## P6 最小对照
 
-2026-12-27 选题核对。主线 288f311 的普通线程仍在[消费等待后挂接 Worker](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/services.py#L3524-L3553)。找不到等待记录时，批准返回 409，全拒绝还需核对当前请求。开放的 [#9834](https://github.com/bytedance/deer-flow/pull/9834) 在 [0580d3a](https://github.com/bytedance/deer-flow/commit/0580d3a149c50ad350e75edb2f83e66dffbab7b7) 恢复的是托管协调 Worker 的等待状态。可参考其对原中断、请求集合与 `__resume__` 的检查，普通线程没有同一套协调执行记录。尚未在新基线复跑。
+**为什么重启后既不能发消息，也不能批准？** 在 `6472fc7` 的普通会话中，恢复请求已经把原审批标成已答复，工具执行进度却仍停在等待。此时退出再重启，新消息会被尚未解除的审批挡住，重新批准又找不到可用的等待记录。两次都返回 409，原因不同。
 
-另一个待证伪的边界是[消费时只查最近五条 Run](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/runtime/runs/manager.py#L1722-L1729)。若连续 admit 退出产生的错误行一直保留，连同本次新建的 R2，可能挤出仍在等待的 R1。比较 R1 排第 5 和第 6 时的实际查询结果与批准响应，先确认正常准入路径能形成该历史。
+**不能据此重试。** 写入前后退出时，重启后的运行状态相同，文件却分别为 0 和 2 字节。先核对外部结果。托管任务的 [#9834](https://github.com/bytedance/deer-flow/pull/9834) 已于 2026-12-29 合入 [5858b2f](https://github.com/bytedance/deer-flow/commit/5858b2f13bb0daffe3bec225f5550a10d0fb568d)。它处理托管协调任务在进入执行图前恢复失败的情况，不能证明普通会话也已修复。
+
+| 版本 | 核对方式 | 证据与边界 |
+|---|---|---|
+| `64c63b1` | 首次故障实验 | [原始矩阵](experiments/crash-matrix/matrix.csv) · [首次轨迹](experiments/crash-matrix/results.json) |
+| `6472fc7` | Linux、Python 3.12、Gateway、SQLite，Full 与 Delta 两种保存方式 | [12 条复测记录](experiments/crash-matrix/recheck-6472fc7.jsonl)中，下面三种退出时机各有两条 |
+| `288f311` | 2026-12-27 只核对[普通会话代码](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/app/gateway/services.py#L3524-L3553) | 先标记已答复，再挂接执行任务。找不到等待记录时批准返回 409，全拒绝还要核对当前请求。未在此版本复跑 |
+| `0580d3a` | [#9834 早期实现](https://github.com/bytedance/deer-flow/commit/0580d3a149c50ad350e75edb2f83e66dffbab7b7) | 可参考原中断、请求集合与 `__resume__` 的检查。普通会话没有相同的协调执行记录 |
 
 R1 是原工具批次所在的 Run，R2 是收到批准请求后新建的恢复 Run。以 C 为唯一审批工具。对照先读 [probe.py](experiments/crash-matrix/probe.py) 的 consume 包装函数：admit 在调用 mark_approval_answered 前退出，consume 在它成功返回后退出。两者都已经创建 R2。
 
@@ -206,7 +213,9 @@ R1 是原工具批次所在的 Run，R2 是收到批准请求后新建的恢复 
 
 关键反例：before 与 after 在重启时同样缺少可消费的 R1，R2 都已变为 error/orphan_recovered，但 C 的实际文件分别是 0 和 2 字节。两者的决定均已记录 approve，consume 则没有这个决定。只看 Run 终态、图中断或 409 不能断定可以重试。生产代码能否证明未开始仍待核实。
 
-固定基线为 6472fc7ce1ae18e720fa5574d8a477570821ec69。复测结果在 [recheck-6472fc7.jsonl](experiments/crash-matrix/recheck-6472fc7.jsonl)。[原始矩阵](experiments/crash-matrix/matrix.csv) 和 [首次轨迹](experiments/crash-matrix/results.json) 的版本是 64c63b1，见 [实验说明](experiments/crash-matrix/README.md)。
+**尚未验证的另一种情况。** [消费时只查最近五条 Run](https://github.com/bytedance/deer-flow/blob/288f311ed710fc68ca91f5f7945a3ed4d93c4895/backend/packages/harness/deerflow/runtime/runs/manager.py#L1722-L1729)。若连续 admit 退出产生的错误行一直保留，连同本次新建的 R2，可能挤出仍在等待的 R1。比较 R1 排第 5 和第 6 时的实际查询结果与批准响应，先确认正常准入路径能形成该历史。
+
+[实验说明](experiments/crash-matrix/README.md) · [采集脚本](experiments/crash-matrix/run.py) · [存档核对脚本](experiments/crash-matrix/verify.py)
 
 在 experiments/crash-matrix 子目录用 Linux 和 Python 3.12 执行：
 
@@ -655,7 +664,17 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 
 ## P14 审批编辑后的 Goal 进度判重
 
-**937aeed 建议优先复用 P9，单独提交判重改动。** [两种候选](experiments/single-tool/README.md#p14-结果来源与恢复)都能修复默认设置下的两个方向。Full 和 Delta 各写满四次，重复读取则在首次读取后连续两次新增为零，停止自动续跑。两版均不改回执校验。关闭句柄解析且输出外置仍受下文顺序限制。
+**审批把提议 A 改成 B 后，不能继续按 A 统计进展。** 这会把不同写入当作重复操作，也会把重复读取当作新进展。在 `937aeed` 的默认配置下，[两种候选](experiments/single-tool/README.md#p14-结果来源与恢复)都让四次不同写入完成，重复读取则在首次读取后连续两次新增为零，停止自动续跑。原始结果的 `new` 为 `1,1,0,0`，首项是创建文件，后三项才是读取。
+
+**候选建议与限制。** 优先复用 P9 的编辑记录，单独提交判重改动。两版都保留原回执校验。关闭句柄解析且输出外置时仍可能漏计。复用版叠加的是存档补丁，尚未在包含 P9 合并提交 `6c59fab` 的主线上复核。固定模型和评估器的实验不能估算线上发生频率。
+
+| 版本与用途 | 实测范围 | 证据 |
+|---|---|---|
+| `7691782` 原版复现 | Full、Delta 下分别比较直接操作与审批编辑，共 8 组 | [判重对照](experiments/single-tool/README.md#p14-判重对照) |
+| `937aeed` 独立候选 | 两种保存方式各跑直接写、编辑写、重复读、编辑读，共 8 组 | [原始结果](experiments/single-tool/p14-gateway-937aeed.jsonl)中 `independent` |
+| `937aeed` 复用 P9 候选 | 两种保存方式只跑编辑写、编辑读，共 4 组 | 同一文件中 `on-p9`。没有另跑两组直接操作 |
+
+这 12 组使用 Linux、Python 3.12.16，实际读写文件，未叠加 #9317。字典结果、无审批和 SQLite 重开属于另行验证。重开连接没有模拟进程崩溃。
 
 | 方案 | 生产代码增量 | 取舍 |
 |---|---|---|
@@ -682,10 +701,10 @@ P9 的 [#10013](https://github.com/bytedance/deer-flow/pull/10013) 让模型和�
 
 **只在最后替换参数摘要会漏掉哪些操作？** [复测](experiments/single-tool/README.md#p14-回执顺序与提前返回)发现 [回执组装](https://github.com/bytedance/deer-flow/blob/7691782931d70c034069436aabec411895463c84/backend/packages/harness/deerflow/agents/middlewares/tool_error_handling_middleware.py#L514-L533)后还有[审批插入](https://github.com/bytedance/deer-flow/blob/7691782931d70c034069436aabec411895463c84/backend/packages/harness/deerflow/agents/lead_agent/agent.py#L963-L967)。关闭 resolve_handles_in_args 时审批插在第 0 位。Gateway 同样写 B、D，开启时回执记提议 A、C，关闭时记批准 B、D。单独测试输出外置和截断，四组批准回执均在计算 args_key 前返回 None，四组提议回执都生成键。只改最后一步的方案需要先保证回执始终在审批外层，或提前处理批准回执。Edit 只覆盖 args，工具名不变。
 
-**单字段原型。** [Gateway 复测](experiments/single-tool/README.md#p14-单字段与句柄)保持回执校验不变，编辑后附加归一化参数摘要。小输出两种顺序均为 1、1、1、1。默认开启解析时外置也一致。关闭解析且外置时为 1、0、0，编辑摘要仍在，但回执校验提前返回。仅叠加 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 的审批插入改动后，四次操作键逐个等于默认外置组。该 PR 复核时仍开放。倾向独立推进单字段，将非默认组合列为已知限制，合并前复核顺序。勿将当前漏计固定为长期测试预期。
+**7691782 单字段原型（非默认配置的反例）。** [Gateway 复测](experiments/single-tool/README.md#p14-单字段与句柄)保持回执校验不变，编辑后附加归一化参数摘要。小输出两种顺序均为 1、1、1、1。默认开启解析时外置也一致。关闭解析且外置时为 1、0、0，编辑摘要仍在，但回执校验提前返回。仅叠加 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 的审批插入改动后，四次操作键逐个等于默认外置组。该 PR 复核时仍开放。当时倾向独立推进单字段。后续候选比较见本节开头，合并前仍要复核顺序。勿将当前漏计固定为长期测试预期。
 
 **句柄。** 将 A 的句柄编辑为 B 路径，与直接使用 B 路径得到相同键。直接传 B 的句柄却得到另一个键，三次实际都写 B。后两组均无编辑，表明既有判重区分句柄与路径。暂不统一别名，也不要求审批层解析后的参数摘要与原始句柄摘要相等。
 
-**前期候选与验收。** [#10013](https://github.com/bytedance/deer-flow/pull/10013) 明确保留原判重，通知可省略字段。先从[旧 v4](experiments/single-tool/review-v4-dda5a2c.patch)分离与展示无关的参数摘要，在审批层关联原提议和批准参数，成功结果才计数。验证直接 A ≠ 编辑到 B = 直接 B，两组续跑与直接组一致。保持原始结果变化可计数、仅原生沙箱忽略界面 description、失败不计、旧消息兼容。额外验证回执缺失、错配与外置预览。实现前复核 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 顺序约束。此轮未应用补丁。
+**早期验收设想（尚未应用补丁时）。** [#10013](https://github.com/bytedance/deer-flow/pull/10013) 明确保留原判重，通知可省略字段。先从[旧 v4](experiments/single-tool/review-v4-dda5a2c.patch)分离与展示无关的参数摘要，在审批层关联原提议和批准参数，成功结果才计数。验证直接 A ≠ 编辑到 B = 直接 B，两组续跑与直接组一致。保持原始结果变化可计数、仅原生沙箱忽略界面 description、失败不计、旧消息兼容。额外验证回执缺失、错配与外置预览。实现前复核 [#9317](https://github.com/bytedance/deer-flow/pull/9317) 顺序约束。
 
 **关联问题**：[旧写入误省略](#哪条写入会被误省略)也可能源于把原提议当作实际操作。它影响模型请求保留的写入正文，单独复核，不纳入判重修复的验收范围。
