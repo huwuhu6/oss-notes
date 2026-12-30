@@ -608,13 +608,15 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 - 正式实现还需复核错误结果、深嵌套、异常外层、无关元数据、合法空详情、两端脱敏开关及旧响应 ID。实验限定展示长度，未限制编码瞬时内存。沿用[响应链对照](#p9-脱敏后的响应链)，检查隐藏详情时远端是否仍可复用旧内容。
 - 交接保留的线索仅供复查。旧会话观察到部分原生 Gemini 同名并行结果逆序时缺调用 ID，未证明错配。列表结果只改状态时 Anthropic 有 is_error 差异，其他多数所测载荷相同。未覆盖 Ollama，缺逐适配器脚本与原始载荷，不能作为回归结论。[邮件输入](experiments/single-tool/README.md#p9-离线邮件输入)可重新生成。
 
-### P9 本地修复待审阅
+### P9 合并后修复与复测
 
-[已回复维护者](https://github.com/bytedance/deer-flow/pull/10013#issuecomment-8207185419)。基于 5ee04537c，本地分支 fix/approval-edit-snapshot-and-replay 的 2d51350f8 在通过大小检查后深拷贝每个入选项。读取时同时生成通知和是否隐藏了已存详情的标记，让模型请求仅在需要时清除旧响应 ID。未改变无效外层记录的识别规则。用户要求先保留分支等本人审阅，未推送代码、创建 PR 或代勾人工声明。
+[已回复维护者](https://github.com/bytedance/deer-flow/pull/10013#issuecomment-8207185419)。基于 5ee04537c，本地分支 fix/approval-edit-snapshot-and-replay 的 2d51350f8 在通过大小检查后深拷贝每个入选项。读取时同时生成通知和是否隐藏了已存详情的标记，让模型请求仅在需要时清除旧响应 ID。未改变无效外层记录的识别规则。
 
 Windows Python 3.12.1，原版同步与异步列表清空、SQLite 重开后二进制、超长中文、错误路径共五例失败，四组脱敏对照通过。修复后这九例和 1024/1025 字节边界均通过。backend/tests 下 test_tool_approval、test_tool_result_meta、test_tool_error_handling_middleware、test_goal_runtime、test_goal_continuation_pii、test_serialization 六个文件合计 463 项通过，3 项 POSIX 命令测试跳过。Ruff 检查和格式通过。用[既有探针](experiments/single-tool/README.md#p9-合并后独立复现)直接运行正式代码，16 组观测与候选一致。两次 Windows 阻塞 I/O 检查各 564 项通过、7 项跳过。更大范围的后端测试在飞书挂载目录权限用例停止（test_aio_sandbox_provider.py:621，PowerShell Get-Acl 失败）。同机同一 Python 3.12.1 环境，分别核对源码导入路径，单跑 tests/test_aio_sandbox_provider.py::test_get_lark_cli_runtime_mounts_uses_user_auth_dirs。上游原版 5ee04537c 和修复版 077bdb5b8 均在 tests/_windows_acl_helpers.py:63 调用 PowerShell 时退出码为 1。该失败在 P9 修改前已存在，具体原因未定位。
 
-本地 077bdb5b8 补充处理 changes 存在、类型不是列表而 omitted 为布尔值的记录。SQLite 重开后，普通字符串和空字符串在 2d51350f8 让通知消失，现保留编辑提示并省略详情，不沿用旧响应 ID。未改变缺少标记的处理。上述六个文件重跑 465 项通过，3 项跳过，Ruff 通过。重复路径冲突和嵌套数字键与字符串键重名仅在人工历史中观察到，用户决定暂缓。仍保留本地分支待审阅。
+本地 077bdb5b8 补充处理 changes 存在、类型不是列表而 omitted 为布尔值的记录。SQLite 重开后，普通字符串和空字符串在 2d51350f8 让通知消失，现保留编辑提示并省略详情，不沿用旧响应 ID。未改变缺少标记的处理。上述六个文件重跑 465 项通过，3 项跳过，Ruff 通过。重复路径冲突和嵌套数字键与字符串键重名仅在人工历史中观察到，用户决定暂缓。
+
+2026-12-30，[后续 PR #10083](https://github.com/bytedance/deer-flow/pull/10083) 已提交，头提交 [077bdb5b8](https://github.com/huwuhu6/deer-flow/commit/077bdb5b822c1d7749d65ba225e1cbedcbcad635)，关联 #10013 和已关闭的 #10012。已在原审查下分别回复[批准值快照](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5093771551)和[读取校验](https://github.com/bytedance/deer-flow/pull/10013#discussion_r5093771913)。
 
 ## P14 审批编辑后的 Goal 进度判重
 
