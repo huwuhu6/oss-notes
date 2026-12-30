@@ -57,21 +57,28 @@ MiniClaude 截断恢复 → [T1](../output-truncation/README.md)、[T2](../respo
 
 ## P1-P2：执行结果未知
 
-**P1 已合并**　2026-12-28，WillemJiang 复审通过，[#9822](https://github.com/bytedance/deer-flow/pull/9822) 合入 [c43665e](https://github.com/bytedance/deer-flow/commit/c43665ebae0244ed377aa4d2e4f5493d72356f20)。首次拒绝只说明这一次没有执行。重放时若同一请求曾获授权，拒绝后应先检查外部效果，不能据此断定上次有没有执行。历史标记不授予重试权限，也无法还原 P2 关注的授权类型。
+**P1｜恢复时拒绝，不能证明上一次没写文件。** 首次拒绝只说明这次没执行。同一审批请求曾获批准时，先核对外部结果，未经重新授权不能重试。[PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 于 2026-12-28 合入 [c43665e](https://github.com/bytedance/deer-flow/commit/c43665ebae0244ed377aa4d2e4f5493d72356f20)。以下本地实验没有在合并提交上重跑。
 
-**验证范围**　送审版 75d84ee 的六项 CI 通过。逐文件比对合并提交，8 个文件的增删行与送审版一致。下列本地实验沿用各自的提交，未在合并提交重跑。
+**[P2 授权记录](#p2-历史授权记录)复用前注意。** “曾获授权”无法还原当初批准的类型，也补不回已覆盖且没留标记的记录。基于 `53d6666` 的第二版候选分两步读取和更新审批记录。使用同一生产实现的送审补丁在[同一实例的六组重叠提交](experiments/single-tool/overlap-53d6666.jsonl)中，第二个请求都收到 409，只有第一次进入保存步骤。这没有验证多个进程同时写入会不会覆盖，也没有证明合并版存在该问题。撤销授权的反例见下文。
 
-**P1 正式提交**　[PR #9822](https://github.com/bytedance/deer-flow/pull/9822) 的 [bb1187a 验证](experiments/single-tool/README.md#pr-9822-验证)取代送审草稿。先说明本次拒绝或审批处理失败，再说明执行结果，用户反馈仍在工具消息中。撤销授权时不能推断服务宕机。仅保留逐请求历史标记，完整审计交给 P2。
+| 版本 | 角色 | 证据与限制 |
+|---|---|---|
+| `50aa5d2` | 复现原版及第一版候选的基础 | [写入前后对照](experiments/single-tool/README.md#p1-与-p2复测-50aa5d2)，两种退出都缺回执 |
+| `53d6666` | 第二版候选及送审对照的基础 | [撤销授权](experiments/single-tool/README.md#53d6666-第二版候选)与[重叠提交](experiments/single-tool/README.md#53d6666-送审复核)是不同实验 |
+| `bb1187a` | 正式修复，取代候选补丁 | [审批测试和单双工具复测](experiments/single-tool/README.md#pr-9822-验证)，未重跑重叠提交 |
+| `822736d` | 补充委派任务摘要 | [两条摘要用例](experiments/single-tool/README.md#pr-9822-验证)在 `bb1187a` 失败，补交后通过 |
+| `75d84ee` | 最终送审版 | 六项自动检查通过 |
+| `c43665e` | 合并提交 | 八个文件的增删行与送审版一致，未重跑本地实验 |
 
-**P1 委派记录**　[维护者复现](https://github.com/bytedance/deer-flow/pull/9822#discussion_r5059541423)后，[已回复](https://github.com/bytedance/deer-flow/pull/9822#discussion_r5059567016)并补交 822736d。task 的错误摘要优先保留执行结果与重新授权要求，审批拒绝用独立标记区分普通取消，避免提示换方案重试。见[验证](experiments/single-tool/README.md#pr-9822-验证)。
+**为什么不能只看最后一次决定（50aa5d2，早期候选）**。原版的 `ApprovalRuntime.record_decision` 先记录批准，再调用工具。实际写入 `ok` 后退出，恢复拒绝和普通追问时模型都收到“未执行”。`ApprovalStore.finish` 允许更新已消费的行，`middleware.denial` 固定说没执行。连续两次拒绝时，上一次决定已经是拒绝，会漏掉更早的批准。[第一版补丁](experiments/single-tool/candidate-50aa5d2.patch)把曾授权标记和拒绝一起保存，保留首次拒绝时的明确提示。该标记不能保证工具只执行一次。
 
-**53d6666 · P1 方案复核**　[Gateway](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/hitl_approval.py#L321-L371)按当前待决集合校验数量和两种 ID，再按 interrupt 分发。前端逐项选择、整批提交。单交或错配均 422，完整逆序提交成功。批次内各工具独立保存决定和结果。只按整批是否恢复来提示未知会误伤未获批准的项。只读 __resume__ 也不能证明实际执行。保留按审批 request_id 判断的方案。
+**为什么逐项判断（53d6666，第二版候选）**。[Gateway](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/hitl_approval.py#L321-L371)按当前待决集合校验数量和两种 ID，再按 interrupt 分发。前端逐项选择、整批提交。单交或错配均 422，完整逆序提交成功。批次内各工具独立保存决定和结果。只按整批是否恢复来提示未知会误伤未获批准的项。只读 `__resume__` 也不能证明实际执行。保留按审批 request_id 判断的方案。
 
-[审批 API](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/tool_approvals.py#L45-L70)只返回 live 请求和授权的 payload，答复接口限定 live。audit 行初始 response 为空。第二版仅在 audit 的拒绝路径合并标记，保留原有 JSON 键。读取和更新仍是两次操作，未证明同一请求并发写入时不会覆盖。授权撤销是独立反例：第一次 approve_thread 执行后撤销，再恢复中断快照拒绝，finish 拒绝修改 revoked 行，旧候选的异常回退声称未执行。第二版把普通提示限定为本次，审批服务异常时提示此前结果未知，保留 revoked 和禁止自行重试。该异常提示也覆盖初次服务故障，不代表此前必有授权。
+**撤销授权的反例（53d6666，第二版候选）**。[审批 API](https://github.com/bytedance/deer-flow/blob/53d66663edba77954d1c006e9d9a656911928335/backend/app/gateway/tool_approvals.py#L45-L70)只返回 live 请求和授权的 payload，答复接口限定 live。audit 行初始 response 为空。第二版仅在 audit 的拒绝路径合并标记，保留原有 JSON 键。授权执行后撤销，再恢复旧暂停并拒绝，`finish` 不允许改写已撤销的行。第一版错误地声称未执行。第二版保留撤销状态，提示此前结果未知，禁止自行重试。此处用图快照模拟。服务异常时仍禁止未经授权重试。首次服务异常也可能出现未知提示，不能反推曾获批准，也不能从撤销推断服务宕机。
 
-**50aa5d2 · P1**　原版 after 实际写入 ok，恢复拒绝和普通追问两次模型输入均称未执行。ApprovalRuntime.record_decision 先记录批准，handler 才执行。恢复拒绝时 ApprovalStore.finish 允许更新 consumed 行，middleware.denial 固定输出未执行。before、after 都缺回执，授权本身无法区分外部效果。
+**为什么还改委派摘要（822736d）**。[维护者复现](https://github.com/bytedance/deer-flow/pull/9822#discussion_r5059541423)后，[补交并回复](https://github.com/bytedance/deer-flow/pull/9822#discussion_r5059567016)。正式修复先说明拒绝或审批处理失败，再说明执行结果，工具消息仍保留用户反馈。长反馈可能截断委派任务的错误摘要，因此摘要优先保留执行结果和重新授权要求，并区分审批拒绝与普通取消，避免提示换方案重试。
 
-[候选实验](experiments/single-tool/candidate-50aa5d2.patch)在 audit 行拒绝时把 prior_authorization 与 reject 一起保存，保留禁止未经授权重试的提示。只读旧 decision 会漏掉 after-repeat 的 reject → reject。统一删掉未执行文案会丢失普通拒绝的明确信息。当前方案需检查 response 的既有用途、并发读改写和多工具边界。未证明外部幂等，也不能恢复此前已被覆盖且无标记的记录。
+## P2 历史授权记录
 
 **50aa5d2 · P2**　测试夹具默认运行事件在内存，空表不能用于判断。改用 db 后，候选版两种模式的 after-repeat 在三次采样中分别有 6、8、23 条总事件，对应审批事件为空、为空、仅 reject。审批表同步观察到 approve、reject、reject。普通拒绝能读到 reject。同版本原版未跑，后续在 53d6666 补齐原版对照。
 
@@ -256,9 +263,13 @@ LangGraph 1.2.14 [执行循环](https://github.com/langchain-ai/langgraph/blob/1
 
 ## T4 并发审批
 
-同一条审批同时答复两次，[8 组](experiments/approval-controls/README.md#t4-并发审批)均只有一个请求成功，另一个收到 409 冲突。4 组意见不同的实验中，批准生效 1 次，拒绝生效 3 次。两种结果都出现过，没有证据表明拒绝总是优先。每次实际写入次数与生效的决定一致。
+**结论。** 八组均只受理一个请求，另一个收到 HTTP 409（冲突）。双批准两组各写一次，双拒绝两组都没写。意见不同的四组中，批准生效一次，拒绝生效三次，不能据此判断谁优先。
 
-[入口检查](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L2873)通过后还要[申请创建运行](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3430-L3455)，并[核对审批编号](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3524-L3549)。实验没有区分具体哪一步返回 409。单进程同一登录态未复现重复执行，暂不改源码。多进程共享数据库或崩溃恢复需另测。
+**适用范围。** `6472fc7`，Windows，Python 3.12.1，单进程、同一登录态、SQLite、模拟模型。完整保存（full）和增量保存（delta）各四组。没有验证多进程、不同账号或崩溃恢复。
+
+**复核。** [测试脚本](experiments/approval-controls/test_t4.py#L29-L50)让两个请求各自通过初步校验后一起继续。[写入计数](experiments/approval-controls/test_t4.py#L24-L27)能发现相同内容的重复写入。对照[八组原始结果](experiments/approval-controls/t4-6472fc7.jsonl)的 `http` 和 `writes`，复跑时按[运行说明](experiments/approval-controls/README.md#t4-并发审批)分进程切换保存方式。
+
+[入口检查](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L2873)通过后还要[申请创建运行](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3430-L3455)，并[核对审批编号](https://github.com/huwuhu6/deer-flow/blob/6472fc7ce1ae18e720fa5574d8a477570821ec69/backend/app/gateway/services.py#L3524-L3549)。实验没有区分具体哪一步返回 409。现有证据不足以支持修改源码。
 
 ## T3 审批前排队
 
