@@ -608,6 +608,12 @@ v3 的通用变更提示没有读取 path。两处专属行为有独立边界。
 - 正式实现还需复核错误结果、深嵌套、异常外层、无关元数据、合法空详情、两端脱敏开关及旧响应 ID。实验限定展示长度，未限制编码瞬时内存。沿用[响应链对照](#p9-脱敏后的响应链)，检查隐藏详情时远端是否仍可复用旧内容。
 - 交接保留的线索仅供复查。旧会话观察到部分原生 Gemini 同名并行结果逆序时缺调用 ID，未证明错配。列表结果只改状态时 Anthropic 有 is_error 差异，其他多数所测载荷相同。未覆盖 Ollama，缺逐适配器脚本与原始载荷，不能作为回归结论。[邮件输入](experiments/single-tool/README.md#p9-离线邮件输入)可重新生成。
 
+### P9 本地修复待审阅
+
+[已回复维护者](https://github.com/bytedance/deer-flow/pull/10013#issuecomment-8207185419)。基于 5ee04537c，本地分支 fix/approval-edit-snapshot-and-replay 的 2d51350f8 在通过大小检查后深拷贝每个入选项。读取时同时生成通知和是否隐藏了已存详情的标记，让模型请求仅在需要时清除旧响应 ID。未改变无效外层记录的识别规则。用户要求先保留分支等本人审阅，未推送代码、创建 PR 或代勾人工声明。
+
+Windows Python 3.12.1，原版同步与异步列表清空、SQLite 重开后二进制、超长中文、错误路径共五例失败，四组脱敏对照通过。修复后这九例和 1024/1025 字节边界均通过。backend/tests 下 test_tool_approval、test_tool_result_meta、test_tool_error_handling_middleware、test_goal_runtime、test_goal_continuation_pii、test_serialization 六个文件合计 463 项通过，3 项 POSIX 命令测试跳过。Ruff 检查和格式通过。用[既有探针](experiments/single-tool/README.md#p9-合并后独立复现)直接运行正式代码，16 组观测与候选一致。更大范围测试结果待核对，不能据此推断全量通过。
+
 ## P14 审批编辑后的 Goal 进度判重
 
 **937aeed 建议优先复用 P9，单独提交判重改动。** [两种候选](experiments/single-tool/README.md#p14-结果来源与恢复)都能修复默认设置下的两个方向。Full 和 Delta 各写满四次，重复读取则在首次读取后连续两次新增为零，停止自动续跑。两版均不改回执校验。关闭句柄解析且输出外置仍受下文顺序限制。
