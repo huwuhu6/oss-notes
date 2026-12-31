@@ -29,4 +29,4 @@ python scripts/check_projects.py
 
 - [协作入口](AGENTS.md)和[研究工作流](research-workflow.md)说明怎样认领任务、保存实验和交接。
 - [写作工作流](writing/writing-workflow.md)说明怎样把研究记录整理成文章。写作时可参考[写作偏好](writing/writing.md)、[示例](writing/writing-examples.md)和[模板](templates/)。
-- 在仓库根目录运行 `sha256sum -c SHA256SUMS`，核对归档实验文件是否与记录一致。
+- 推送前在仓库根目录运行 `python -X utf8 scripts/check.py`，推送后确认对应提交的 [Notes checks](https://github.com/huwuhu6/oss-notes/actions/workflows/check.yml) 通过。详见[提交与检查](research-workflow.md#提交与检查)。
