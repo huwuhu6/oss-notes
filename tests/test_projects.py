@@ -17,7 +17,8 @@ class ProjectTests(unittest.TestCase):
         self.root = Path(temp.name) / "research notes"
         for name in ("templates", "scripts"):
             shutil.copytree(ROOT / name, self.root / name, ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copy(ROOT / "research-workflow.md", self.root)
+        for name in ("research-workflow.md", ".python-version"):
+            shutil.copy(ROOT / name, self.root)
         self.project = self.root / "projects/Example/demo"
 
     def cli(self, script, *args, status=0):

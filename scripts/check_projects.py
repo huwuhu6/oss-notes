@@ -103,4 +103,7 @@ def main():
 
 
 if __name__ == "__main__":
+    from notes_runtime import require_python
+
+    require_python()
     sys.exit(main())

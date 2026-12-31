@@ -1,4 +1,4 @@
-"""Offline repository checks. Run from a Git checkout with Python 3.8+."""
+"""Offline repository checks. Run from a Git checkout with Python 3.12."""
 import hashlib
 import re
 import subprocess
@@ -174,4 +174,7 @@ def main():
 
 
 if __name__ == '__main__':
+    from notes_runtime import require_python
+
+    require_python()
     sys.exit(main())

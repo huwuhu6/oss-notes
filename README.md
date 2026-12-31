@@ -16,11 +16,11 @@
 
 ## 加入新项目
 
-在仓库根目录运行以下命令，将 `owner/repo` 替换为上游仓库名。需要 Python 3.8 或更高版本。
+在仓库根目录运行以下命令，将 `owner/repo` 替换为上游仓库名。维护脚本统一使用 Python 3.12。Windows PowerShell 可将下列命令中的 `python3.12` 换成 `.\scripts\python.ps1`，从 PATH 自动选取 3.12。
 
 ```bash
-python scripts/init_project.py owner/repo
-python scripts/check_projects.py
+python3.12 scripts/init_project.py owner/repo
+python3.12 scripts/check_projects.py
 ```
 
 第一条命令在 `projects/<owner>/<repo>/` 创建笔记目录，遇到已有项目会停止。第二条检查所有项目的目录、文件、看板表头和入口链接，不修改文件。按[启动与检查](research-workflow.md#启动与检查)补充项目背景和阅读入口。
@@ -29,4 +29,4 @@ python scripts/check_projects.py
 
 - [协作入口](AGENTS.md)和[研究工作流](research-workflow.md)说明怎样认领任务、保存实验和交接。
 - [写作工作流](writing/writing-workflow.md)说明怎样把研究记录整理成文章。写作时可参考[写作偏好](writing/writing.md)、[示例](writing/writing-examples.md)和[模板](templates/)。
-- 推送前在仓库根目录运行 `python -X utf8 scripts/check.py`，推送后确认对应提交的 [Notes checks](https://github.com/huwuhu6/oss-notes/actions/workflows/check.yml) 通过。详见[提交与检查](research-workflow.md#提交与检查)。
+- 推送前在仓库根目录运行 `python3.12 -X utf8 scripts/check.py`（Windows PowerShell 用 `.\scripts\python.ps1 scripts/check.py`），推送后确认对应提交的 [Notes checks](https://github.com/huwuhu6/oss-notes/actions/workflows/check.yml) 通过。详见[提交与检查](research-workflow.md#提交与检查)。
